@@ -1,0 +1,1274 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Helpers (Private Single-Owner Workspace)
+    function isOwnerEmail() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == 'theaiclaritymethod@gmail.com';
+    }
+
+    function isSignedIn() {
+      return isOwnerEmail();
+    }
+
+    function isVerifiedUser() {
+      return isOwnerEmail();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isDocOwner() {
+      return isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    function isDocOwnerOrMissing() {
+      return isSignedIn() && (resource == null || existing().ownerId == request.auth.uid);
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid.size() <= 128
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120
+        && data.role in ['owner', 'member']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'jobTitle', 'organizationId', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120
+        && isValidOptionalString(data, 'jobTitle', 120)
+        && isValidOptionalString(data, 'organizationId', 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'industry', 'website', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 160
+        && isValidOptionalString(data, 'industry', 120)
+        && isValidOptionalString(data, 'website', 256)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMission(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'goal', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'goal', 'status', 'executiveSummary', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.goal is string && data.goal.size() > 0 && data.goal.size() <= 25000
+        && data.status in ['Planning', 'Active', 'Completed', 'Archived']
+        && isValidOptionalString(data, 'executiveSummary', 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'description', 'status', 'progress', 'ownerName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'missionId', 'title', 'description', 'status', 'progress', 'ownerName', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidOptionalString(data, 'missionId', 128)
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.description is string && data.description.size() > 0 && data.description.size() <= 2000
+        && data.status in ['Planning', 'In Progress', 'Review', 'Completed']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.ownerName is string && data.ownerName.size() > 0 && data.ownerName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAgent(data) {
+      return data.keys().hasAll(['ownerId', 'roleKey', 'name', 'department', 'status', 'currentTask', 'availability', 'isExecutive', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'roleKey', 'name', 'department', 'status', 'currentTask', 'availability', 'isExecutive', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.roleKey is string && data.roleKey.size() > 0 && data.roleKey.size() <= 64
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && data.department is string && data.department.size() > 0 && data.department.size() <= 100
+        && data.status in ['Standby', 'Active', 'Paused']
+        && data.currentTask is string && data.currentTask.size() <= 300
+        && data.availability in ['Available', 'Allocated', 'Awaiting Mission']
+        && data.isExecutive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'stage', 'assignedAgent', 'status', 'priority', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'projectId', 'missionId', 'title', 'description', 'stage', 'assignedAgent', 'status', 'priority', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidOptionalString(data, 'projectId', 128)
+        && isValidOptionalString(data, 'missionId', 128)
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && isValidOptionalString(data, 'description', 2000)
+        && data.stage in ['Planning', 'Research', 'Content', 'Creative', 'QA', 'Approval']
+        && data.assignedAgent is string && data.assignedAgent.size() > 0 && data.assignedAgent.size() <= 120
+        && data.status in ['Pending', 'In Progress', 'Done']
+        && data.priority in ['Low', 'Medium', 'High']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApproval(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'deliverableType', 'summary', 'status', 'submittedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'projectId', 'missionId', 'title', 'deliverableType', 'summary', 'status', 'submittedBy', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidOptionalString(data, 'projectId', 128)
+        && isValidOptionalString(data, 'missionId', 128)
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.deliverableType is string && data.deliverableType.size() > 0 && data.deliverableType.size() <= 80
+        && data.summary is string && data.summary.size() > 0 && data.summary.size() <= 2000
+        && data.status in ['Pending', 'Approved', 'Changes Requested']
+        && data.submittedBy is string && data.submittedBy.size() > 0 && data.submittedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSetting(data) {
+      return data.keys().hasAll(['ownerId', 'businessName', 'industry', 'website', 'brandVoice', 'primaryGoal', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'businessName', 'industry', 'website', 'brandVoice', 'primaryGoal', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.businessName is string && data.businessName.size() <= 160
+        && data.industry is string && data.industry.size() <= 120
+        && data.website is string && data.website.size() <= 256
+        && data.brandVoice is string && data.brandVoice.size() <= 1000
+        && data.primaryGoal is string && data.primaryGoal.size() <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['ownerId', 'action', 'entityType', 'entityId', 'description', 'actor', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'action', 'entityType', 'entityId', 'description', 'actor', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.action is string && data.action.size() > 0 && data.action.size() <= 100
+        && data.entityType is string && data.entityType.size() > 0 && data.entityType.size() <= 64
+        && data.entityId is string && data.entityId.size() > 0 && data.entityId.size() <= 128
+        && data.description is string && data.description.size() > 0 && data.description.size() <= 500
+        && data.actor is string && data.actor.size() > 0 && data.actor.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidKnowledgeDoc(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'sourceType', 'content', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'category', 'sourceType', 'content', 'usefulHighlights', 'improvementNotes', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.category in ['Brand Identity', 'Product & Curriculum', 'Architecture & Ops', 'Governance & SOP']
+        && data.sourceType in ['Pasted Markdown', 'Uploaded File', 'Imported Brief']
+        && data.content is string && data.content.size() > 0 && data.content.size() <= 25000
+        && isValidOptionalString(data, 'usefulHighlights', 4000)
+        && isValidOptionalString(data, 'improvementNotes', 4000)
+        && data.status in ['Indexed', 'Needs Review', 'Superseded']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthorBook(data) {
+      return data.keys().hasAll(['ownerId', 'authorName', 'title', 'linkedProject', 'roleInEcosystem', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'authorName', 'title', 'seriesName', 'scopeLabel', 'linkedProject', 'roleInEcosystem', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.authorName is string && data.authorName.size() > 0 && data.authorName.size() <= 120
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 240
+        && isValidOptionalString(data, 'seriesName', 120)
+        && isValidOptionalString(data, 'scopeLabel', 120)
+        && data.linkedProject in ['Author-Level', 'Ubuntu Addiction Recovery', 'ProcessProof', 'Pipeline Studio Assistant']
+        && data.roleInEcosystem is string && data.roleInEcosystem.size() > 0 && data.roleInEcosystem.size() <= 600
+        && data.status in ['Published', 'In Production', 'Blueprint']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedPrompt(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'prompt', 'category', 'tags', 'aiTool', 'projectScope', 'status', 'effectiveness', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'prompt', 'category', 'tags', 'aiTool', 'projectScope', 'status', 'effectiveness', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.prompt is string && data.prompt.size() > 0 && data.prompt.size() <= 8000
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 120
+        && data.tags is string && data.tags.size() <= 400
+        && data.aiTool is string && data.aiTool.size() <= 120
+        && data.projectScope is string && data.projectScope.size() > 0 && data.projectScope.size() <= 120
+        && data.status in ['Master Template', 'Active', 'Draft', 'Archived']
+        && data.effectiveness in ['5 Stars', '4 Stars', '3 Stars', '2 Stars', '1 Star']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideoTool(toolId) {
+      return toolId in ['heygen', 'symphony', 'vibes-ai', 'google-flow', 'arena-ai'];
+    }
+
+    function isValidFailureTagList(tags) {
+      return tags is list
+        && tags.size() <= 10
+        && (tags.size() == 0 || tags.hasOnly([
+          'character changed',
+          'face looked wrong',
+          'hands looked wrong',
+          'camera movement too strong',
+          'motion looked unnatural',
+          'style inconsistent',
+          'prompt ignored',
+          'background changed',
+          'too many artifacts',
+          'text/logo problem',
+          'audio problem',
+          'narration problem',
+          'avatar looks unnatural',
+          'not cinematic enough',
+          'too generic',
+          'distorted faces',
+          'extra limbs',
+          'bad lip sync',
+          'blurry texture',
+          'wrong aspect ratio',
+          'incorrect motion',
+          'inconsistent character',
+          'morphing artifacts',
+          'unwanted text',
+          'lighting mismatch',
+          'bad pacing'
+        ]));
+    }
+
+    function isValidVideoProject(data) {
+      return data.keys().hasAll(['ownerId', 'linkedBrand', 'title', 'videoTopic', 'platform', 'aspectRatio', 'targetDuration', 'targetAudience', 'tone', 'visualStyle', 'scriptText', 'creatorNotes', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'linkedBrand', 'title', 'videoTopic', 'platform', 'aspectRatio', 'targetDuration', 'targetAudience', 'tone', 'visualStyle', 'scriptText', 'creatorNotes', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.linkedBrand in ['General', 'Ubuntu Addiction Recovery', 'ProcessProof', 'Author-Level', 'Pipeline Studio']
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.videoTopic is string && data.videoTopic.size() <= 300
+        && data.platform in ['YouTube long-form', 'YouTube Shorts', 'TikTok', 'Instagram Reels']
+        && data.aspectRatio in ['16:9', '9:16', '1:1']
+        && data.targetDuration is string && data.targetDuration.size() <= 60
+        && data.targetAudience is string && data.targetAudience.size() <= 200
+        && data.tone is string && data.tone.size() <= 120
+        && data.visualStyle is string && data.visualStyle.size() <= 300
+        && data.scriptText is string && data.scriptText.size() <= 15000
+        && data.creatorNotes is string && data.creatorNotes.size() <= 2000
+        && data.status in ['draft', 'in_progress', 'ready_to_edit', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideoShot(data) {
+      return data.keys().hasAll(['ownerId', 'videoProjectId', 'beatNumber', 'scriptExcerpt', 'visualGoal', 'shotDescription', 'shotType', 'durationSeconds', 'aspectRatio', 'cameraMovement', 'mainSubject', 'environment', 'lighting', 'mood', 'styleNotes', 'negativePromptBase', 'recommendedToolId', 'backupToolId', 'status', 'editorNotes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'videoProjectId', 'beatNumber', 'scriptExcerpt', 'visualGoal', 'shotDescription', 'shotType', 'durationSeconds', 'aspectRatio', 'cameraMovement', 'mainSubject', 'environment', 'lighting', 'mood', 'styleNotes', 'negativePromptBase', 'recommendedToolId', 'backupToolId', 'status', 'editorNotes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.videoProjectId)
+        && data.beatNumber is number && data.beatNumber >= 1 && data.beatNumber <= 100
+        && data.scriptExcerpt is string && data.scriptExcerpt.size() <= 1000
+        && data.visualGoal is string && data.visualGoal.size() <= 600
+        && data.shotDescription is string && data.shotDescription.size() > 0 && data.shotDescription.size() <= 1500
+        && data.shotType is string && data.shotType.size() > 0 && data.shotType.size() <= 120
+        && data.durationSeconds is number && data.durationSeconds >= 1 && data.durationSeconds <= 120
+        && data.aspectRatio in ['16:9', '9:16', '1:1']
+        && data.cameraMovement is string && data.cameraMovement.size() <= 120
+        && data.mainSubject is string && data.mainSubject.size() <= 300
+        && data.environment is string && data.environment.size() <= 400
+        && data.lighting is string && data.lighting.size() <= 200
+        && data.mood is string && data.mood.size() <= 200
+        && data.styleNotes is string && data.styleNotes.size() <= 400
+        && data.negativePromptBase is string && data.negativePromptBase.size() <= 600
+        && isValidVideoTool(data.recommendedToolId)
+        && isValidVideoTool(data.backupToolId)
+        && data.status in ['idea', 'prompt ready', 'generated', 'approved', 'needs retry', 'rejected']
+        && data.editorNotes is string && data.editorNotes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideoPromptVersion(data) {
+      return data.keys().hasAll(['ownerId', 'videoProjectId', 'shotId', 'toolProfileId', 'versionLabel', 'fullPrompt', 'negativePrompt', 'cameraNotes', 'motionNotes', 'audioNotes', 'continuityNotes', 'isApproved', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'videoProjectId', 'shotId', 'toolProfileId', 'versionLabel', 'fullPrompt', 'negativePrompt', 'cameraNotes', 'motionNotes', 'audioNotes', 'continuityNotes', 'isApproved', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.videoProjectId)
+        && isValidId(data.shotId)
+        && isValidVideoTool(data.toolProfileId)
+        && data.versionLabel is string && data.versionLabel.size() > 0 && data.versionLabel.size() <= 80
+        && data.fullPrompt is string && data.fullPrompt.size() > 0 && data.fullPrompt.size() <= 4000
+        && data.negativePrompt is string && data.negativePrompt.size() <= 1000
+        && data.cameraNotes is string && data.cameraNotes.size() <= 400
+        && data.motionNotes is string && data.motionNotes.size() <= 400
+        && data.audioNotes is string && data.audioNotes.size() <= 400
+        && data.continuityNotes is string && data.continuityNotes.size() <= 400
+        && data.isApproved is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideoGenerationResult(data) {
+      return data.keys().hasAll(['ownerId', 'videoProjectId', 'shotId', 'promptVersionId', 'toolProfileId', 'resultUrl', 'screenshotUrl', 'rating', 'whatWorked', 'whatFailed', 'failureTags', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'videoProjectId', 'shotId', 'promptVersionId', 'toolProfileId', 'resultUrl', 'screenshotUrl', 'rating', 'whatWorked', 'whatFailed', 'failureTags', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.videoProjectId)
+        && isValidId(data.shotId)
+        && data.promptVersionId is string && data.promptVersionId.size() <= 128
+        && isValidVideoTool(data.toolProfileId)
+        && data.resultUrl is string && data.resultUrl.size() <= 500
+        && data.screenshotUrl is string && data.screenshotUrl.size() <= 500
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.whatWorked is string && data.whatWorked.size() <= 1000
+        && data.whatFailed is string && data.whatFailed.size() <= 1000
+        && isValidFailureTagList(data.failureTags)
+        && data.status in ['generated', 'approved', 'needs retry', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideoPromptRevision(data) {
+      return data.keys().hasAll(['ownerId', 'videoProjectId', 'shotId', 'originalPromptVersionId', 'resultId', 'failureDescription', 'failureTags', 'diagnosis', 'revisedPrompt', 'revisedNegativePrompt', 'saferVersion', 'cinematicVersion', 'changeNotes', 'toolSpecificTips', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'videoProjectId', 'shotId', 'originalPromptVersionId', 'resultId', 'failureDescription', 'failureTags', 'diagnosis', 'revisedPrompt', 'revisedNegativePrompt', 'saferVersion', 'cinematicVersion', 'changeNotes', 'toolSpecificTips', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.videoProjectId)
+        && isValidId(data.shotId)
+        && data.originalPromptVersionId is string && data.originalPromptVersionId.size() <= 128
+        && data.resultId is string && data.resultId.size() <= 128
+        && data.failureDescription is string && data.failureDescription.size() <= 1500
+        && isValidFailureTagList(data.failureTags)
+        && data.diagnosis is string && data.diagnosis.size() > 0 && data.diagnosis.size() <= 2000
+        && data.revisedPrompt is string && data.revisedPrompt.size() > 0 && data.revisedPrompt.size() <= 4000
+        && data.revisedNegativePrompt is string && data.revisedNegativePrompt.size() <= 1000
+        && data.saferVersion is string && data.saferVersion.size() > 0 && data.saferVersion.size() <= 4000
+        && data.cinematicVersion is string && data.cinematicVersion.size() > 0 && data.cinematicVersion.size() <= 4000
+        && data.changeNotes is string && data.changeNotes.size() <= 1500
+        && data.toolSpecificTips is string && data.toolSpecificTips.size() <= 1500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVideoExportPack(data) {
+      return data.keys().hasAll(['ownerId', 'videoProjectId', 'title', 'markdownContent', 'approvedShotCount', 'totalShotCount', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'videoProjectId', 'title', 'markdownContent', 'approvedShotCount', 'totalShotCount', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.videoProjectId)
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.markdownContent is string && data.markdownContent.size() > 0 && data.markdownContent.size() <= 30000
+        && data.approvedShotCount is number && data.approvedShotCount >= 0 && data.approvedShotCount <= 500
+        && data.totalShotCount is number && data.totalShotCount >= 0 && data.totalShotCount <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function ownsParentVideoProject(projectId) {
+      return (
+        exists(/databases/$(database)/documents/video_projects/$(projectId))
+        && get(/databases/$(database)/documents/video_projects/$(projectId)).data.ownerId == request.auth.uid
+      ) || (
+        existsAfter(/databases/$(database)/documents/video_projects/$(projectId))
+        && getAfter(/databases/$(database)/documents/video_projects/$(projectId)).data.ownerId == request.auth.uid
+      );
+    }
+
+    function ownsParentProject(projectId) {
+      return (
+        exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+      ) || (
+        existsAfter(/databases/$(database)/documents/projects/$(projectId))
+        && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+      );
+    }
+
+    function isValidTradingBot(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'name', 'fileName', 'version', 'platform', 'magicNumber', 'strategySummary', 'timeframes', 'riskSummary', 'auditFindings', 'sourceCode', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'projectId', 'name', 'fileName', 'version', 'platform', 'magicNumber', 'strategySummary', 'timeframes', 'riskSummary', 'auditFindings', 'sourceCode', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.projectId)
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 160
+        && data.fileName is string && data.fileName.size() > 0 && data.fileName.size() <= 160
+        && data.version is string && data.version.size() <= 40
+        && data.platform in ['MetaTrader 5 (MQL5)', 'MetaTrader 4 (MQL4)', 'Python', 'TradingView Pine']
+        && data.magicNumber is string && data.magicNumber.size() <= 40
+        && data.strategySummary is string && data.strategySummary.size() <= 1200
+        && data.timeframes is string && data.timeframes.size() <= 120
+        && data.riskSummary is string && data.riskSummary.size() <= 600
+        && data.auditFindings is string && data.auditFindings.size() <= 4000
+        && data.sourceCode is string && data.sourceCode.size() > 0 && data.sourceCode.size() <= 40000
+        && data.status in ['Active', 'Needs Fix', 'Testing', 'Paused', 'Archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiProvider(providerId) {
+      return providerId in ['unorouter', 'gemini', 'qwen', 'elevenlabs', 'openai', 'openrouter', 'custom-1', 'custom-2'];
+    }
+
+    function isValidAiRouterConfig(data) {
+      return data.keys().hasAll(['ownerId', 'defaultFreeProvider', 'defaultFreeModel', 'defaultHeavyProvider', 'defaultHeavyModel', 'defaultAudioModel', 'allowPaidFallback', 'dailyPaidCap', 'customModelsJson', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'defaultFreeProvider', 'defaultFreeModel', 'defaultHeavyProvider', 'defaultHeavyModel', 'defaultAudioModel', 'allowPaidFallback', 'dailyPaidCap', 'customModelsJson', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidAiProvider(data.defaultFreeProvider)
+        && data.defaultFreeModel is string && data.defaultFreeModel.size() > 0 && data.defaultFreeModel.size() <= 160
+        && isValidAiProvider(data.defaultHeavyProvider)
+        && data.defaultHeavyModel is string && data.defaultHeavyModel.size() > 0 && data.defaultHeavyModel.size() <= 160
+        && data.defaultAudioModel is string && data.defaultAudioModel.size() > 0 && data.defaultAudioModel.size() <= 160
+        && data.allowPaidFallback is bool
+        && data.dailyPaidCap is number && data.dailyPaidCap >= 0 && data.dailyPaidCap <= 500
+        && data.customModelsJson is string && data.customModelsJson.size() <= 8000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiRun(data) {
+      return data.keys().hasAll(['ownerId', 'missionId', 'taskCategory', 'workerRole', 'providerId', 'modelId', 'tier', 'promptSummary', 'outputText', 'latencyMs', 'rating', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'missionId', 'taskCategory', 'workerRole', 'providerId', 'modelId', 'tier', 'promptSummary', 'outputText', 'latencyMs', 'rating', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.missionId is string && data.missionId.size() <= 128
+        && data.taskCategory in ['Strategy & Mission', 'Copy & Content', 'Code & Trading', 'Video & Creative', 'Knowledge Audit', 'Image & Visual', 'Audio & Voice']
+        && data.workerRole is string && data.workerRole.size() > 0 && data.workerRole.size() <= 120
+        && isValidAiProvider(data.providerId)
+        && data.modelId is string && data.modelId.size() > 0 && data.modelId.size() <= 160
+        && data.tier in ['Free', 'Paid']
+        && data.promptSummary is string && data.promptSummary.size() > 0 && data.promptSummary.size() <= 4000
+        && data.outputText is string && data.outputText.size() > 0 && data.outputText.size() <= 15000
+        && data.latencyMs is number && data.latencyMs >= 0 && data.latencyMs <= 300000
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.notes is string && data.notes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrchestrationStatus(status) {
+      return status in [
+        'PLANNED',
+        'APPROVED',
+        'QUEUED FOR PRODUCTION',
+        'IN PRODUCTION',
+        'AWAITING QUALITY CONTROL',
+        'REVISION REQUIRED',
+        'APPROVED FOR DELIVERY',
+        'COMPLETED',
+        'FAILED',
+        'BLOCKED'
+      ];
+    }
+
+    function isValidOrderStatus(status) {
+      return status in [
+        'QUEUED',
+        'ASSIGNED',
+        'IN PROGRESS',
+        'SUBMITTED',
+        'QC REVIEW',
+        'APPROVED',
+        'DELIVERED',
+        'BLOCKED',
+        'FAILED',
+        'REJECTED',
+        'REVISION REQUIRED',
+        'AWAITING CHECKPOINT'
+      ];
+    }
+
+    function isValidOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function ownsParentProductionProject(projectId) {
+      return (
+        exists(/databases/$(database)/documents/production_projects/$(projectId))
+        && get(/databases/$(database)/documents/production_projects/$(projectId)).data.ownerId == request.auth.uid
+      ) || (
+        existsAfter(/databases/$(database)/documents/production_projects/$(projectId))
+        && getAfter(/databases/$(database)/documents/production_projects/$(projectId)).data.ownerId == request.auth.uid
+      );
+    }
+
+    function isValidContentCalendarItem(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'day', 'theme', 'scene', 'sceneOrder', 'scenePurpose', 'imagePrompt', 'animationPrompt', 'voiceover', 'onScreenText', 'productionStatus', 'notes', 'assetUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'projectId', 'day', 'theme', 'scene', 'sceneOrder', 'scenePurpose',
+          'imagePrompt', 'animationPrompt', 'voiceover', 'onScreenText', 'productionStatus',
+          'notes', 'assetUrl', 'approvalState', 'orchestrationStatus', 'productionProjectId',
+          'targetAudience', 'platform', 'contentFormat', 'campaignBrand', 'publishDate',
+          'creativeDirection', 'requiredMessaging', 'callToAction', 'brandGuidelines',
+          'outputFormats', 'visualStyle', 'outputRefsJson', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.projectId)
+        && data.day is number && data.day >= 1 && data.day <= 365
+        && data.theme is string && data.theme.size() > 0 && data.theme.size() <= 240
+        && data.scene is string && data.scene.size() > 0 && data.scene.size() <= 60
+        && data.sceneOrder is number && data.sceneOrder >= 1 && data.sceneOrder <= 20
+        && data.scenePurpose is string && data.scenePurpose.size() <= 200
+        && data.imagePrompt is string && data.imagePrompt.size() <= 3000
+        && data.animationPrompt is string && data.animationPrompt.size() <= 3000
+        && data.voiceover is string && data.voiceover.size() <= 4000
+        && data.onScreenText is string && data.onScreenText.size() <= 500
+        && data.productionStatus in [
+          'Prompt pack complete – image not generated',
+          'Outstanding – prompt draft',
+          'Image generated',
+          'Animated clip ready',
+          'Voiceover ready',
+          'Stitched & ready to post',
+          'Published'
+        ]
+        && data.notes is string && data.notes.size() <= 1000
+        && data.assetUrl is string && data.assetUrl.size() <= 500
+        && (!('approvalState' in data) || data.approvalState in ['PLANNED', 'APPROVED'])
+        && (!('orchestrationStatus' in data) || isValidOrchestrationStatus(data.orchestrationStatus))
+        && isValidOptionalString(data, 'productionProjectId', 128)
+        && isValidOptionalString(data, 'targetAudience', 300)
+        && isValidOptionalString(data, 'platform', 120)
+        && isValidOptionalString(data, 'contentFormat', 120)
+        && isValidOptionalString(data, 'campaignBrand', 160)
+        && isValidOptionalString(data, 'publishDate', 60)
+        && isValidOptionalString(data, 'creativeDirection', 1500)
+        && isValidOptionalString(data, 'requiredMessaging', 1500)
+        && isValidOptionalString(data, 'callToAction', 400)
+        && isValidOptionalString(data, 'brandGuidelines', 1500)
+        && isValidOptionalString(data, 'outputFormats', 400)
+        && isValidOptionalString(data, 'visualStyle', 240)
+        && isValidOptionalString(data, 'outputRefsJson', 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductionProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'calendarProjectId', 'calendarDay', 'calendarItemIdsJson',
+          'title', 'theme', 'description', 'status', 'visualStyle', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'calendarProjectId', 'calendarDay', 'calendarItemIdsJson',
+          'title', 'theme', 'description', 'campaignBrand', 'platform', 'contentFormat',
+          'targetAudience', 'publishDate', 'visualStyle', 'outputFormats', 'videoProjectId',
+          'status', 'checkpointWaiting', 'skillsAppliedJson', 'creativeBriefJson',
+          'scriptJson', 'characterBibleJson', 'shotlistJson', 'finalPackageJson',
+          'executiveReportJson', 'qcSummaryJson', 'lastError', 'startedAtMs',
+          'completedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.calendarProjectId)
+        && data.calendarDay is number && data.calendarDay >= 1 && data.calendarDay <= 365
+        && data.calendarItemIdsJson is string && data.calendarItemIdsJson.size() <= 4000
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.theme is string && data.theme.size() <= 240
+        && data.description is string && data.description.size() <= 2000
+        && isValidOptionalString(data, 'campaignBrand', 160)
+        && isValidOptionalString(data, 'platform', 120)
+        && isValidOptionalString(data, 'contentFormat', 120)
+        && isValidOptionalString(data, 'targetAudience', 300)
+        && isValidOptionalString(data, 'publishDate', 60)
+        && data.visualStyle is string && data.visualStyle.size() > 0 && data.visualStyle.size() <= 240
+        && isValidOptionalString(data, 'outputFormats', 400)
+        && isValidOptionalString(data, 'videoProjectId', 128)
+        && isValidOrchestrationStatus(data.status)
+        && isValidOptionalString(data, 'checkpointWaiting', 120)
+        && isValidOptionalString(data, 'skillsAppliedJson', 2000)
+        && isValidOptionalString(data, 'creativeBriefJson', 16000)
+        && isValidOptionalString(data, 'scriptJson', 24000)
+        && isValidOptionalString(data, 'characterBibleJson', 16000)
+        && isValidOptionalString(data, 'shotlistJson', 50000)
+        && isValidOptionalString(data, 'finalPackageJson', 40000)
+        && isValidOptionalString(data, 'executiveReportJson', 20000)
+        && isValidOptionalString(data, 'qcSummaryJson', 8000)
+        && isValidOptionalString(data, 'lastError', 1000)
+        && isValidOptionalNumber(data, 'startedAtMs', 0, 9999999999999)
+        && isValidOptionalNumber(data, 'completedAtMs', 0, 9999999999999)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductionWorkOrder(data) {
+      return data.keys().hasAll([
+          'ownerId', 'productionProjectId', 'orderKey', 'department', 'agent',
+          'description', 'deliverable', 'status', 'priority', 'revision', 'attempts',
+          'idempotencyKey', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'productionProjectId', 'orderKey', 'department', 'agent', 'skillId',
+          'description', 'inputsJson', 'deliverable', 'dependsOnJson', 'priority',
+          'status', 'outputRefsJson', 'previousVersionsJson', 'revision', 'attempts',
+          'providerJobId', 'idempotencyKey', 'error', 'qcJson', 'startedAtMs',
+          'completedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.productionProjectId)
+        && data.orderKey is string && data.orderKey.size() > 0 && data.orderKey.size() <= 128
+        && data.department is string && data.department.size() > 0 && data.department.size() <= 100
+        && data.agent is string && data.agent.size() > 0 && data.agent.size() <= 120
+        && isValidOptionalString(data, 'skillId', 80)
+        && data.description is string && data.description.size() > 0 && data.description.size() <= 1000
+        && isValidOptionalString(data, 'inputsJson', 8000)
+        && data.deliverable is string && data.deliverable.size() > 0 && data.deliverable.size() <= 120
+        && isValidOptionalString(data, 'dependsOnJson', 2000)
+        && data.priority is number && data.priority >= 0 && data.priority <= 100
+        && isValidOrderStatus(data.status)
+        && isValidOptionalString(data, 'outputRefsJson', 12000)
+        && isValidOptionalString(data, 'previousVersionsJson', 16000)
+        && data.revision is number && data.revision >= 0 && data.revision <= 20
+        && data.attempts is number && data.attempts >= 0 && data.attempts <= 20
+        && isValidOptionalString(data, 'providerJobId', 200)
+        && data.idempotencyKey is string && data.idempotencyKey.size() > 0 && data.idempotencyKey.size() <= 200
+        && isValidOptionalString(data, 'error', 1500)
+        && isValidOptionalString(data, 'qcJson', 8000)
+        && isValidOptionalNumber(data, 'startedAtMs', 0, 9999999999999)
+        && isValidOptionalNumber(data, 'completedAtMs', 0, 9999999999999)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductionApiJob(data) {
+      return data.keys().hasAll([
+          'ownerId', 'productionProjectId', 'workOrderId', 'idempotencyKey',
+          'provider', 'operation', 'costTier', 'status', 'attempts', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'productionProjectId', 'workOrderId', 'idempotencyKey',
+          'provider', 'model', 'operation', 'providerJobId', 'costTier', 'status',
+          'attempts', 'assetRef', 'error', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && isValidId(data.productionProjectId)
+        && isValidId(data.workOrderId)
+        && data.idempotencyKey is string && data.idempotencyKey.size() > 0 && data.idempotencyKey.size() <= 200
+        && data.provider is string && data.provider.size() > 0 && data.provider.size() <= 64
+        && isValidOptionalString(data, 'model', 160)
+        && data.operation is string && data.operation.size() > 0 && data.operation.size() <= 80
+        && isValidOptionalString(data, 'providerJobId', 200)
+        && data.costTier in ['Free', 'Paid']
+        && data.status in ['SUBMITTED', 'ACCEPTED', 'GENERATED', 'RETRIEVED', 'QC_PASSED', 'FAILED']
+        && data.attempts is number && data.attempts >= 0 && data.attempts <= 50
+        && isValidOptionalString(data, 'assetRef', 500)
+        && isValidOptionalString(data, 'error', 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductionSettings(data) {
+      return data.keys().hasAll([
+          'ownerId', 'requireInitialCreativeDirection', 'requireBriefChangesApproval',
+          'requireExpensiveApiApproval', 'requireFinalPublicationApproval',
+          'requireCriticalQcOverride', 'defaultVisualStyle', 'maxConcurrentTasks',
+          'maxRevisionsPerOrder', 'customSkillsJson', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'requireInitialCreativeDirection', 'requireBriefChangesApproval',
+          'requireExpensiveApiApproval', 'requireFinalPublicationApproval',
+          'requireCriticalQcOverride', 'defaultVisualStyle', 'maxConcurrentTasks',
+          'maxRevisionsPerOrder', 'customSkillsJson', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.requireInitialCreativeDirection is bool
+        && data.requireBriefChangesApproval is bool
+        && data.requireExpensiveApiApproval is bool
+        && data.requireFinalPublicationApproval is bool
+        && data.requireCriticalQcOverride is bool
+        && data.defaultVisualStyle is string && data.defaultVisualStyle.size() > 0 && data.defaultVisualStyle.size() <= 240
+        && data.maxConcurrentTasks is number && data.maxConcurrentTasks >= 1 && data.maxConcurrentTasks <= 10
+        && data.maxRevisionsPerOrder is number && data.maxRevisionsPerOrder >= 0 && data.maxRevisionsPerOrder <= 10
+        && data.customSkillsJson is string && data.customSkillsJson.size() <= 12000
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Users (Private PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().role == 'owner'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Profiles
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'jobTitle', 'organizationId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3. Organizations
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(orgId)
+        && isValidOrganization(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(orgId)
+        && isDocOwner()
+        && isValidOrganization(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'industry', 'website', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 4. Missions
+    match /missions/{missionId} {
+      allow get: if isValidId(missionId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(missionId)
+        && isValidMission(incoming())
+        && incoming().status == 'Planning'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(missionId)
+        && isDocOwner()
+        && existing().status != 'Archived'
+        && isValidMission(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'goal', 'executiveSummary', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(missionId) && isDocOwnerOrMissing();
+    }
+
+    // 5. Projects
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && isDocOwner()
+        && existing().status != 'Completed'
+        && isValidProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progress', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(projectId) && isDocOwnerOrMissing();
+    }
+
+    // 6. Agents
+    match /agents/{agentId} {
+      allow get: if isValidId(agentId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(agentId)
+        && isValidAgent(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(agentId)
+        && isDocOwner()
+        && isValidAgent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().roleKey == existing().roleKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentTask', 'availability', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 7. Tasks
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(taskId)
+        && isDocOwner()
+        && isValidTask(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'priority', 'assignedAgent', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(taskId) && isDocOwnerOrMissing();
+    }
+
+    // 8. Approvals
+    match /approvals/{approvalId} {
+      allow get: if isValidId(approvalId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(approvalId)
+        && isValidApproval(incoming())
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(approvalId)
+        && isDocOwner()
+        && existing().status != 'Approved'
+        && isValidApproval(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(approvalId) && isDocOwnerOrMissing();
+    }
+
+    // 9. Settings (Business Profile)
+    match /settings/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidSetting(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidSetting(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'industry', 'website', 'brandVoice', 'primaryGoal', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 10. Activity Logs (Append-only)
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 11. Knowledge Docs
+    match /knowledge_docs/{docId} {
+      allow get: if isValidId(docId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidKnowledgeDoc(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isDocOwner()
+        && isValidKnowledgeDoc(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'content', 'usefulHighlights', 'improvementNotes', 'status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(docId) && isDocOwner();
+    }
+
+    // 12. Author Books
+    match /author_books/{bookId} {
+      allow get: if isValidId(bookId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(bookId)
+        && isValidAuthorBook(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(bookId)
+        && isDocOwner()
+        && isValidAuthorBook(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'title', 'seriesName', 'scopeLabel', 'linkedProject', 'roleInEcosystem', 'status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(bookId) && isDocOwner();
+    }
+
+    // 13. Video Studio Projects
+    match /video_projects/{videoProjectId} {
+      allow get: if isValidId(videoProjectId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(videoProjectId)
+        && isValidVideoProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(videoProjectId)
+        && isDocOwner()
+        && isValidVideoProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['linkedBrand', 'title', 'videoTopic', 'platform', 'aspectRatio', 'targetDuration', 'targetAudience', 'tone', 'visualStyle', 'scriptText', 'creatorNotes', 'status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(videoProjectId) && isDocOwnerOrMissing();
+    }
+
+    // 14. Video Studio Shots
+    match /video_shots/{shotId} {
+      allow get: if isValidId(shotId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(shotId)
+        && isValidVideoShot(incoming())
+        && ownsParentVideoProject(incoming().videoProjectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(shotId)
+        && isDocOwner()
+        && isValidVideoShot(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().videoProjectId == existing().videoProjectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['beatNumber', 'scriptExcerpt', 'visualGoal', 'shotDescription', 'shotType', 'durationSeconds', 'aspectRatio', 'cameraMovement', 'mainSubject', 'environment', 'lighting', 'mood', 'styleNotes', 'negativePromptBase', 'recommendedToolId', 'backupToolId', 'status', 'editorNotes', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(shotId) && isDocOwnerOrMissing();
+    }
+
+    // 15. Video Studio Prompt Variants
+    match /video_prompts/{promptId} {
+      allow get: if isValidId(promptId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(promptId)
+        && isValidVideoPromptVersion(incoming())
+        && ownsParentVideoProject(incoming().videoProjectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(promptId)
+        && isDocOwner()
+        && isValidVideoPromptVersion(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().videoProjectId == existing().videoProjectId
+        && incoming().shotId == existing().shotId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['versionLabel', 'fullPrompt', 'negativePrompt', 'cameraNotes', 'motionNotes', 'audioNotes', 'continuityNotes', 'isApproved', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(promptId) && isDocOwnerOrMissing();
+    }
+
+    // 16. Video Studio Results Lab
+    match /video_results/{resultId} {
+      allow get: if isValidId(resultId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(resultId)
+        && isValidVideoGenerationResult(incoming())
+        && ownsParentVideoProject(incoming().videoProjectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(resultId)
+        && isDocOwner()
+        && isValidVideoGenerationResult(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().videoProjectId == existing().videoProjectId
+        && incoming().shotId == existing().shotId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['resultUrl', 'screenshotUrl', 'rating', 'whatWorked', 'whatFailed', 'failureTags', 'status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(resultId) && isDocOwnerOrMissing();
+    }
+
+    // 17. Video Studio Prompt Doctor Revisions (Immutable snapshots)
+    match /video_revisions/{revisionId} {
+      allow get: if isValidId(revisionId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(revisionId)
+        && isValidVideoPromptRevision(incoming())
+        && ownsParentVideoProject(incoming().videoProjectId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(revisionId) && isDocOwnerOrMissing();
+    }
+
+    // 18. Video Studio Export Packs (Immutable snapshots)
+    match /video_export_packs/{packId} {
+      allow get: if isValidId(packId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(packId)
+        && isValidVideoExportPack(incoming())
+        && ownsParentVideoProject(incoming().videoProjectId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(packId) && isDocOwnerOrMissing();
+    }
+
+    // 19. Trading Bots (Linked to Projects)
+    match /trading_bots/{botId} {
+      allow get: if isValidId(botId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(botId)
+        && isValidTradingBot(incoming())
+        && ownsParentProject(incoming().projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(botId)
+        && isDocOwner()
+        && isValidTradingBot(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'fileName', 'version', 'platform', 'magicNumber', 'strategySummary', 'timeframes', 'riskSummary', 'auditFindings', 'sourceCode', 'status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(botId) && isDocOwner();
+    }
+
+    // 20. Saved Prompts (Knowledge Base Prompt Library)
+    match /saved_prompts/{promptId} {
+      allow get: if isValidId(promptId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(promptId)
+        && isValidSavedPrompt(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(promptId)
+        && isDocOwner()
+        && isValidSavedPrompt(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'prompt', 'category', 'tags', 'aiTool', 'projectScope', 'status', 'effectiveness', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(promptId) && isDocOwner();
+    }
+
+    // 21. AI Router Configuration (Shared per user workspace)
+    match /ai_router_configs/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidAiRouterConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidAiRouterConfig(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['defaultFreeProvider', 'defaultFreeModel', 'defaultHeavyProvider', 'defaultHeavyModel', 'defaultAudioModel', 'allowPaidFallback', 'dailyPaidCap', 'customModelsJson', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 22. AI Model Runs & Comparisons
+    match /ai_runs/{runId} {
+      allow get: if isValidId(runId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(runId)
+        && isValidAiRun(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(runId)
+        && isDocOwner()
+        && isValidAiRun(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'notes', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(runId) && isDocOwnerOrMissing();
+    }
+
+    // 23. Content Calendar Items (Project-scoped 9-column production database)
+    match /content_calendar_items/{itemId} {
+      allow get: if isValidId(itemId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidContentCalendarItem(incoming())
+        && ownsParentProject(incoming().projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(itemId)
+        && isDocOwner()
+        && isValidContentCalendarItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'day', 'theme', 'scene', 'sceneOrder', 'scenePurpose', 'imagePrompt',
+          'animationPrompt', 'voiceover', 'onScreenText', 'productionStatus',
+          'notes', 'assetUrl', 'approvalState', 'orchestrationStatus', 'productionProjectId',
+          'targetAudience', 'platform', 'contentFormat', 'campaignBrand', 'publishDate',
+          'creativeDirection', 'requiredMessaging', 'callToAction', 'brandGuidelines',
+          'outputFormats', 'visualStyle', 'outputRefsJson', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(itemId) && isDocOwner();
+    }
+
+    // 24. Autonomous Production Projects
+    match /production_projects/{projectId} {
+      allow get: if isValidId(projectId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProductionProject(incoming())
+        && ownsParentProject(incoming().calendarProjectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && isDocOwner()
+        && isValidProductionProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().calendarProjectId == existing().calendarProjectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'calendarItemIdsJson', 'title', 'theme', 'description', 'campaignBrand',
+          'platform', 'contentFormat', 'targetAudience', 'publishDate', 'visualStyle',
+          'outputFormats', 'videoProjectId', 'status', 'checkpointWaiting',
+          'skillsAppliedJson', 'creativeBriefJson', 'scriptJson', 'characterBibleJson',
+          'shotlistJson', 'finalPackageJson', 'executiveReportJson', 'qcSummaryJson',
+          'lastError', 'startedAtMs', 'completedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(projectId) && isDocOwnerOrMissing();
+    }
+
+    // 25. Production Work Orders
+    match /production_work_orders/{orderId} {
+      allow get: if isValidId(orderId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidProductionWorkOrder(incoming())
+        && ownsParentProductionProject(incoming().productionProjectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isDocOwner()
+        && isValidProductionWorkOrder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().productionProjectId == existing().productionProjectId
+        && incoming().orderKey == existing().orderKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'department', 'agent', 'skillId', 'description', 'inputsJson', 'deliverable',
+          'dependsOnJson', 'priority', 'status', 'outputRefsJson', 'previousVersionsJson',
+          'revision', 'attempts', 'providerJobId', 'idempotencyKey', 'error', 'qcJson',
+          'startedAtMs', 'completedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(orderId) && isDocOwnerOrMissing();
+    }
+
+    // 26. Production API Jobs (Idempotent execution tracking)
+    match /production_api_jobs/{jobId} {
+      allow get: if isValidId(jobId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(jobId)
+        && isValidProductionApiJob(incoming())
+        && ownsParentProductionProject(incoming().productionProjectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(jobId)
+        && isDocOwner()
+        && isValidProductionApiJob(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().productionProjectId == existing().productionProjectId
+        && incoming().workOrderId == existing().workOrderId
+        && incoming().idempotencyKey == existing().idempotencyKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'provider', 'model', 'operation', 'providerJobId', 'costTier', 'status',
+          'attempts', 'assetRef', 'error', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(jobId) && isDocOwnerOrMissing();
+    }
+
+    // 27. Production Autonomy & Checkpoint Settings
+    match /production_settings/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProductionSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProductionSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'requireInitialCreativeDirection', 'requireBriefChangesApproval',
+          'requireExpensiveApiApproval', 'requireFinalPublicationApproval',
+          'requireCriticalQcOverride', 'defaultVisualStyle', 'maxConcurrentTasks',
+          'maxRevisionsPerOrder', 'customSkillsJson', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

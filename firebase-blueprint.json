@@ -1,0 +1,686 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated CommandAI user account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Profile": {
+      "title": "Profile",
+      "description": "User workspace profile metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "jobTitle": { "type": "string", "maxLength": 120 },
+        "organizationId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Tenant organization workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "industry": { "type": "string", "maxLength": 120 },
+        "website": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "Mission": {
+      "title": "Mission",
+      "description": "Executive mission command issued by the entrepreneur.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "goal": { "type": "string", "minLength": 1, "maxLength": 25000 },
+        "status": { "type": "string", "enum": ["Planning", "Active", "Completed", "Archived"] },
+        "executiveSummary": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "goal", "status", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Project spawned from an executive mission.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "missionId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Planning", "In Progress", "Review", "Completed"] },
+        "progress": { "type": "number" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "description", "status", "progress", "ownerName", "createdAt", "updatedAt"]
+    },
+    "Agent": {
+      "title": "Agent",
+      "description": "AI Workforce specialist role configuration and status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "roleKey": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["Standby", "Active", "Paused"] },
+        "currentTask": { "type": "string", "maxLength": 300 },
+        "availability": { "type": "string", "enum": ["Available", "Allocated", "Awaiting Mission"] },
+        "isExecutive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "roleKey", "name", "department", "status", "currentTask", "availability", "isExecutive", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Workflow stage task assigned within CommandAI.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "missionId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "stage": { "type": "string", "enum": ["Planning", "Research", "Content", "Creative", "QA", "Approval"] },
+        "assignedAgent": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Done"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "stage", "assignedAgent", "status", "priority", "createdAt", "updatedAt"]
+    },
+    "Approval": {
+      "title": "Approval",
+      "description": "Deliverable awaiting entrepreneur review in the Approval Center.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "missionId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "deliverableType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Changes Requested"] },
+        "submittedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "deliverableType", "summary", "status", "submittedBy", "createdAt", "updatedAt"]
+    },
+    "Setting": {
+      "title": "Setting",
+      "description": "Business Profile configuration for the organization.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "businessName": { "type": "string", "maxLength": 160 },
+        "industry": { "type": "string", "maxLength": 120 },
+        "website": { "type": "string", "maxLength": 256 },
+        "brandVoice": { "type": "string", "maxLength": 1000 },
+        "primaryGoal": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessName", "industry", "website", "brandVoice", "primaryGoal", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit log of mission, project, and business setting actions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "actor": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "action", "entityType", "entityId", "description", "actor", "createdAt"]
+    },
+    "KnowledgeDoc": {
+      "title": "KnowledgeDoc",
+      "description": "Imported knowledge document stored for Executive Director and Knowledge Manager context.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["Brand Identity", "Product & Curriculum", "Architecture & Ops", "Governance & SOP"] },
+        "sourceType": { "type": "string", "enum": ["Pasted Markdown", "Uploaded File", "Imported Brief"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 25000 },
+        "usefulHighlights": { "type": "string", "maxLength": 4000 },
+        "improvementNotes": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["Indexed", "Needs Review", "Superseded"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "sourceType", "content", "status", "createdAt", "updatedAt"]
+    },
+    "AuthorBook": {
+      "title": "AuthorBook",
+      "description": "Book or workbook belonging to the shared author profile and optionally mapped to a brand project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "seriesName": { "type": "string", "maxLength": 120 },
+        "scopeLabel": { "type": "string", "maxLength": 120 },
+        "linkedProject": { "type": "string", "enum": ["Author-Level", "Ubuntu Addiction Recovery", "ProcessProof", "Pipeline Studio Assistant"] },
+        "roleInEcosystem": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Published", "In Production", "Blueprint"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "authorName", "title", "linkedProject", "roleInEcosystem", "status", "createdAt", "updatedAt"]
+    },
+    "VideoProject": {
+      "title": "VideoProject",
+      "description": "AI Video Studio production project container linked to a CommandAI brand.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "linkedBrand": { "type": "string", "enum": ["General", "Ubuntu Addiction Recovery", "ProcessProof", "Author-Level", "Pipeline Studio"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "videoTopic": { "type": "string", "maxLength": 300 },
+        "platform": { "type": "string", "enum": ["YouTube long-form", "YouTube Shorts", "TikTok", "Instagram Reels"] },
+        "aspectRatio": { "type": "string", "enum": ["16:9", "9:16", "1:1"] },
+        "targetDuration": { "type": "string", "maxLength": 60 },
+        "targetAudience": { "type": "string", "maxLength": 200 },
+        "tone": { "type": "string", "maxLength": 120 },
+        "visualStyle": { "type": "string", "maxLength": 300 },
+        "scriptText": { "type": "string", "maxLength": 15000 },
+        "creatorNotes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["draft", "in_progress", "ready_to_edit", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "linkedBrand", "title", "videoTopic", "platform", "aspectRatio", "targetDuration", "targetAudience", "tone", "visualStyle", "scriptText", "creatorNotes", "status", "createdAt", "updatedAt"]
+    },
+    "VideoShot": {
+      "title": "VideoShot",
+      "description": "Beat-by-beat video storyboard shot belonging to a VideoProject.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "videoProjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "beatNumber": { "type": "number" },
+        "scriptExcerpt": { "type": "string", "maxLength": 1000 },
+        "visualGoal": { "type": "string", "maxLength": 600 },
+        "shotDescription": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "shotType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "durationSeconds": { "type": "number" },
+        "aspectRatio": { "type": "string", "enum": ["16:9", "9:16", "1:1"] },
+        "cameraMovement": { "type": "string", "maxLength": 120 },
+        "mainSubject": { "type": "string", "maxLength": 300 },
+        "environment": { "type": "string", "maxLength": 400 },
+        "lighting": { "type": "string", "maxLength": 200 },
+        "mood": { "type": "string", "maxLength": 200 },
+        "styleNotes": { "type": "string", "maxLength": 400 },
+        "negativePromptBase": { "type": "string", "maxLength": 600 },
+        "recommendedToolId": { "type": "string", "enum": ["heygen", "symphony", "vibes-ai", "google-flow", "arena-ai"] },
+        "backupToolId": { "type": "string", "enum": ["heygen", "symphony", "vibes-ai", "google-flow", "arena-ai"] },
+        "status": { "type": "string", "enum": ["idea", "prompt ready", "generated", "approved", "needs retry", "rejected"] },
+        "editorNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "videoProjectId", "beatNumber", "scriptExcerpt", "visualGoal", "shotDescription", "shotType", "durationSeconds", "aspectRatio", "cameraMovement", "mainSubject", "environment", "lighting", "mood", "styleNotes", "negativePromptBase", "recommendedToolId", "backupToolId", "status", "editorNotes", "createdAt", "updatedAt"]
+    },
+    "VideoPromptVersion": {
+      "title": "VideoPromptVersion",
+      "description": "Tool-tailored video prompt variant linked to a VideoShot.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "videoProjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "shotId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toolProfileId": { "type": "string", "enum": ["heygen", "symphony", "vibes-ai", "google-flow", "arena-ai"] },
+        "versionLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fullPrompt": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "negativePrompt": { "type": "string", "maxLength": 1000 },
+        "cameraNotes": { "type": "string", "maxLength": 400 },
+        "motionNotes": { "type": "string", "maxLength": 400 },
+        "audioNotes": { "type": "string", "maxLength": 400 },
+        "continuityNotes": { "type": "string", "maxLength": 400 },
+        "isApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "videoProjectId", "shotId", "toolProfileId", "versionLabel", "fullPrompt", "negativePrompt", "cameraNotes", "motionNotes", "audioNotes", "continuityNotes", "isApproved", "createdAt", "updatedAt"]
+    },
+    "VideoGenerationResult": {
+      "title": "VideoGenerationResult",
+      "description": "Logged external clip outcome and failure tags from Results Lab.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "videoProjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "shotId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "promptVersionId": { "type": "string", "maxLength": 128 },
+        "toolProfileId": { "type": "string", "enum": ["heygen", "symphony", "vibes-ai", "google-flow", "arena-ai"] },
+        "resultUrl": { "type": "string", "maxLength": 500 },
+        "screenshotUrl": { "type": "string", "maxLength": 500 },
+        "rating": { "type": "number" },
+        "whatWorked": { "type": "string", "maxLength": 1000 },
+        "whatFailed": { "type": "string", "maxLength": 1000 },
+        "failureTags": { "type": "array" },
+        "status": { "type": "string", "enum": ["generated", "approved", "needs retry", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "videoProjectId", "shotId", "promptVersionId", "toolProfileId", "resultUrl", "screenshotUrl", "rating", "whatWorked", "whatFailed", "failureTags", "status", "createdAt", "updatedAt"]
+    },
+    "VideoPromptRevision": {
+      "title": "VideoPromptRevision",
+      "description": "Diagnostic output from Prompt Doctor producing revised, safer, and cinematic prompts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "videoProjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "shotId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "originalPromptVersionId": { "type": "string", "maxLength": 128 },
+        "resultId": { "type": "string", "maxLength": 128 },
+        "failureDescription": { "type": "string", "maxLength": 1500 },
+        "failureTags": { "type": "array" },
+        "diagnosis": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "revisedPrompt": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "revisedNegativePrompt": { "type": "string", "maxLength": 1000 },
+        "saferVersion": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "cinematicVersion": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "changeNotes": { "type": "string", "maxLength": 1500 },
+        "toolSpecificTips": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "videoProjectId", "shotId", "originalPromptVersionId", "resultId", "failureDescription", "failureTags", "diagnosis", "revisedPrompt", "revisedNegativePrompt", "saferVersion", "cinematicVersion", "changeNotes", "toolSpecificTips", "createdAt"]
+    },
+    "VideoExportPack": {
+      "title": "VideoExportPack",
+      "description": "Compiled Markdown Production Pack ready for video editing.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "videoProjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "markdownContent": { "type": "string", "minLength": 1, "maxLength": 30000 },
+        "approvedShotCount": { "type": "number" },
+        "totalShotCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "videoProjectId", "title", "markdownContent", "approvedShotCount", "totalShotCount", "createdAt"]
+    },
+    "TradingBot": {
+      "title": "TradingBot",
+      "description": "Trading bot / Expert Advisor source code and strategy metadata linked to a Trading project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "version": { "type": "string", "maxLength": 40 },
+        "platform": { "type": "string", "enum": ["MetaTrader 5 (MQL5)", "MetaTrader 4 (MQL4)", "Python", "TradingView Pine"] },
+        "magicNumber": { "type": "string", "maxLength": 40 },
+        "strategySummary": { "type": "string", "maxLength": 1200 },
+        "timeframes": { "type": "string", "maxLength": 120 },
+        "riskSummary": { "type": "string", "maxLength": 600 },
+        "auditFindings": { "type": "string", "maxLength": 4000 },
+        "sourceCode": { "type": "string", "minLength": 1, "maxLength": 40000 },
+        "status": { "type": "string", "enum": ["Active", "Needs Fix", "Testing", "Paused", "Archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "name", "fileName", "version", "platform", "magicNumber", "strategySummary", "timeframes", "riskSummary", "auditFindings", "sourceCode", "status", "createdAt", "updatedAt"]
+    },
+    "SavedPrompt": {
+      "title": "SavedPrompt",
+      "description": "Reusable prompt template stored in the CommandAI Knowledge Base and available across Mission Control and Video Studio.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tags": { "type": "string", "maxLength": 400 },
+        "aiTool": { "type": "string", "maxLength": 120 },
+        "projectScope": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Master Template", "Active", "Draft", "Archived"] },
+        "effectiveness": { "type": "string", "enum": ["5 Stars", "4 Stars", "3 Stars", "2 Stars", "1 Star"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "prompt", "category", "tags", "aiTool", "projectScope", "status", "effectiveness", "createdAt", "updatedAt"]
+    },
+    "AiRouterConfig": {
+      "title": "AiRouterConfig",
+      "description": "Shared workspace AI routing preferences, tier defaults, daily paid cap, and custom model aliases (never stores API keys).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "defaultFreeProvider": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "defaultFreeModel": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "defaultHeavyProvider": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "defaultHeavyModel": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "defaultAudioModel": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "allowPaidFallback": { "type": "boolean" },
+        "dailyPaidCap": { "type": "number" },
+        "customModelsJson": { "type": "string", "maxLength": 8000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "defaultFreeProvider", "defaultFreeModel", "defaultHeavyProvider", "defaultHeavyModel", "defaultAudioModel", "allowPaidFallback", "dailyPaidCap", "customModelsJson", "updatedAt"]
+    },
+    "AiRun": {
+      "title": "AiRun",
+      "description": "Executed AI model output and comparison rating shared across CommandAI workers.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "missionId": { "type": "string", "maxLength": 128 },
+        "taskCategory": { "type": "string", "enum": ["Strategy & Mission", "Copy & Content", "Code & Trading", "Video & Creative", "Knowledge Audit", "Image & Visual", "Audio & Voice"] },
+        "workerRole": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "providerId": { "type": "string", "enum": ["unorouter", "gemini", "qwen", "elevenlabs", "openai", "openrouter", "custom-1", "custom-2"] },
+        "modelId": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "tier": { "type": "string", "enum": ["Free", "Paid"] },
+        "promptSummary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "outputText": { "type": "string", "minLength": 1, "maxLength": 15000 },
+        "latencyMs": { "type": "number" },
+        "rating": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "missionId", "taskCategory", "workerRole", "providerId", "modelId", "tier", "promptSummary", "outputText", "latencyMs", "rating", "notes", "createdAt", "updatedAt"]
+    },
+    "ContentCalendarItem": {
+      "title": "ContentCalendarItem",
+      "description": "Project-linked content calendar scene row matching the 9-column Creative Director production format.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "day": { "type": "number" },
+        "theme": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "scene": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "sceneOrder": { "type": "number" },
+        "scenePurpose": { "type": "string", "maxLength": 200 },
+        "imagePrompt": { "type": "string", "maxLength": 3000 },
+        "animationPrompt": { "type": "string", "maxLength": 3000 },
+        "voiceover": { "type": "string", "maxLength": 4000 },
+        "onScreenText": { "type": "string", "maxLength": 500 },
+        "productionStatus": {
+          "type": "string",
+          "enum": [
+            "Prompt pack complete – image not generated",
+            "Outstanding – prompt draft",
+            "Image generated",
+            "Animated clip ready",
+            "Voiceover ready",
+            "Stitched & ready to post",
+            "Published"
+          ]
+        },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "assetUrl": { "type": "string", "maxLength": 500 },
+        "approvalState": { "type": "string", "enum": ["PLANNED", "APPROVED"] },
+        "orchestrationStatus": { "type": "string", "enum": ["PLANNED", "APPROVED", "QUEUED FOR PRODUCTION", "IN PRODUCTION", "AWAITING QUALITY CONTROL", "REVISION REQUIRED", "APPROVED FOR DELIVERY", "COMPLETED", "FAILED", "BLOCKED"] },
+        "productionProjectId": { "type": "string", "maxLength": 128 },
+        "targetAudience": { "type": "string", "maxLength": 300 },
+        "platform": { "type": "string", "maxLength": 120 },
+        "contentFormat": { "type": "string", "maxLength": 120 },
+        "campaignBrand": { "type": "string", "maxLength": 160 },
+        "publishDate": { "type": "string", "maxLength": 60 },
+        "creativeDirection": { "type": "string", "maxLength": 1500 },
+        "requiredMessaging": { "type": "string", "maxLength": 1500 },
+        "callToAction": { "type": "string", "maxLength": 400 },
+        "brandGuidelines": { "type": "string", "maxLength": 1500 },
+        "outputFormats": { "type": "string", "maxLength": 400 },
+        "visualStyle": { "type": "string", "maxLength": 240 },
+        "outputRefsJson": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "day", "theme", "scene", "sceneOrder", "scenePurpose", "imagePrompt", "animationPrompt", "voiceover", "onScreenText", "productionStatus", "notes", "assetUrl", "createdAt", "updatedAt"]
+    },
+    "ProductionProject": {
+      "title": "ProductionProject",
+      "description": "Executable autonomous production project spawned from approved content calendar entries.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "calendarProjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "calendarDay": { "type": "number" },
+        "calendarItemIdsJson": { "type": "string", "maxLength": 4000 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "theme": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "campaignBrand": { "type": "string", "maxLength": 160 },
+        "platform": { "type": "string", "maxLength": 120 },
+        "contentFormat": { "type": "string", "maxLength": 120 },
+        "targetAudience": { "type": "string", "maxLength": 300 },
+        "publishDate": { "type": "string", "maxLength": 60 },
+        "visualStyle": { "type": "string", "maxLength": 240 },
+        "outputFormats": { "type": "string", "maxLength": 400 },
+        "videoProjectId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["PLANNED", "APPROVED", "QUEUED FOR PRODUCTION", "IN PRODUCTION", "AWAITING QUALITY CONTROL", "REVISION REQUIRED", "APPROVED FOR DELIVERY", "COMPLETED", "FAILED", "BLOCKED"] },
+        "checkpointWaiting": { "type": "string", "maxLength": 120 },
+        "skillsAppliedJson": { "type": "string", "maxLength": 2000 },
+        "creativeBriefJson": { "type": "string", "maxLength": 16000 },
+        "scriptJson": { "type": "string", "maxLength": 24000 },
+        "characterBibleJson": { "type": "string", "maxLength": 16000 },
+        "shotlistJson": { "type": "string", "maxLength": 50000 },
+        "finalPackageJson": { "type": "string", "maxLength": 40000 },
+        "executiveReportJson": { "type": "string", "maxLength": 20000 },
+        "qcSummaryJson": { "type": "string", "maxLength": 8000 },
+        "lastError": { "type": "string", "maxLength": 1000 },
+        "startedAtMs": { "type": "number" },
+        "completedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "calendarProjectId", "calendarDay", "calendarItemIdsJson", "title", "theme", "description", "status", "visualStyle", "createdAt", "updatedAt"]
+    },
+    "ProductionWorkOrder": {
+      "title": "ProductionWorkOrder",
+      "description": "Dependency-aware work order executed by a CommandAI department and agent.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productionProjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "agent": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "skillId": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "inputsJson": { "type": "string", "maxLength": 8000 },
+        "deliverable": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "dependsOnJson": { "type": "string", "maxLength": 2000 },
+        "priority": { "type": "number" },
+        "status": { "type": "string", "enum": ["QUEUED", "ASSIGNED", "IN PROGRESS", "SUBMITTED", "QC REVIEW", "APPROVED", "DELIVERED", "BLOCKED", "FAILED", "REJECTED", "REVISION REQUIRED", "AWAITING CHECKPOINT"] },
+        "outputRefsJson": { "type": "string", "maxLength": 12000 },
+        "previousVersionsJson": { "type": "string", "maxLength": 16000 },
+        "revision": { "type": "number" },
+        "attempts": { "type": "number" },
+        "providerJobId": { "type": "string", "maxLength": 200 },
+        "idempotencyKey": { "type": "string", "maxLength": 200 },
+        "error": { "type": "string", "maxLength": 1500 },
+        "qcJson": { "type": "string", "maxLength": 8000 },
+        "startedAtMs": { "type": "number" },
+        "completedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "productionProjectId", "orderKey", "department", "agent", "description", "deliverable", "status", "priority", "revision", "attempts", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "ProductionApiJob": {
+      "title": "ProductionApiJob",
+      "description": "Idempotent external API job tracking record preventing duplicate paid calls.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productionProjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "workOrderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "model": { "type": "string", "maxLength": 160 },
+        "operation": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "providerJobId": { "type": "string", "maxLength": 200 },
+        "costTier": { "type": "string", "enum": ["Free", "Paid"] },
+        "status": { "type": "string", "enum": ["SUBMITTED", "ACCEPTED", "GENERATED", "RETRIEVED", "QC_PASSED", "FAILED"] },
+        "attempts": { "type": "number" },
+        "assetRef": { "type": "string", "maxLength": 500 },
+        "error": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "productionProjectId", "workOrderId", "idempotencyKey", "provider", "operation", "costTier", "status", "attempts", "createdAt", "updatedAt"]
+    },
+    "ProductionSettings": {
+      "title": "ProductionSettings",
+      "description": "Workspace autonomy checkpoint rules, concurrency defaults, and custom filmmaking skills.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requireInitialCreativeDirection": { "type": "boolean" },
+        "requireBriefChangesApproval": { "type": "boolean" },
+        "requireExpensiveApiApproval": { "type": "boolean" },
+        "requireFinalPublicationApproval": { "type": "boolean" },
+        "requireCriticalQcOverride": { "type": "boolean" },
+        "defaultVisualStyle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "maxConcurrentTasks": { "type": "number" },
+        "maxRevisionsPerOrder": { "type": "number" },
+        "customSkillsJson": { "type": "string", "maxLength": 12000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "requireInitialCreativeDirection", "requireBriefChangesApproval", "requireExpensiveApiApproval", "requireFinalPublicationApproval", "requireCriticalQcOverride", "defaultVisualStyle", "maxConcurrentTasks", "maxRevisionsPerOrder", "customSkillsJson", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account identity and PII."
+    },
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "User workspace profile settings."
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Organization metadata owned by a user."
+    },
+    "/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/Mission" },
+      "description": "Missions issued to the Executive Director."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Projects tracked across the AI Business OS."
+    },
+    "/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/Agent" },
+      "description": "Workforce agent states scoped to ownerId."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Workflow Kanban stage tasks scoped to ownerId."
+    },
+    "/approvals/{approvalId}": {
+      "schema": { "$ref": "#/entities/Approval" },
+      "description": "Deliverables pending approval in the Approval Center."
+    },
+    "/settings/{userId}": {
+      "schema": { "$ref": "#/entities/Setting" },
+      "description": "Business Profile configuration scoped per user."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Append-only operational activity logs scoped to ownerId."
+    },
+    "/knowledge_docs/{docId}": {
+      "schema": { "$ref": "#/entities/KnowledgeDoc" },
+      "description": "Imported Markdown guides, governance documents, and operational briefs."
+    },
+    "/author_books/{bookId}": {
+      "schema": { "$ref": "#/entities/AuthorBook" },
+      "description": "Shared author-level book catalog linked to brand projects and knowledge bases."
+    },
+    "/video_projects/{videoProjectId}": {
+      "schema": { "$ref": "#/entities/VideoProject" },
+      "description": "AI Video Studio projects scoped to ownerId."
+    },
+    "/video_shots/{shotId}": {
+      "schema": { "$ref": "#/entities/VideoShot" },
+      "description": "Storyboard beats linked to a VideoProject and scoped to ownerId."
+    },
+    "/video_prompts/{promptId}": {
+      "schema": { "$ref": "#/entities/VideoPromptVersion" },
+      "description": "Tool-specific prompt variants linked to a VideoShot and scoped to ownerId."
+    },
+    "/video_results/{resultId}": {
+      "schema": { "$ref": "#/entities/VideoGenerationResult" },
+      "description": "Logged external clip outputs and failure tags scoped to ownerId."
+    },
+    "/video_revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/VideoPromptRevision" },
+      "description": "Prompt Doctor diagnostics scoped to ownerId."
+    },
+    "/video_export_packs/{packId}": {
+      "schema": { "$ref": "#/entities/VideoExportPack" },
+      "description": "Compiled Markdown production packs scoped to ownerId."
+    },
+    "/trading_bots/{botId}": {
+      "schema": { "$ref": "#/entities/TradingBot" },
+      "description": "Trading bot and Expert Advisor source files scoped to ownerId and linked to a project."
+    },
+    "/saved_prompts/{promptId}": {
+      "schema": { "$ref": "#/entities/SavedPrompt" },
+      "description": "Master prompt templates scoped to ownerId for reuse across Knowledge, Mission Control, and Video Studio."
+    },
+    "/ai_router_configs/{userId}": {
+      "schema": { "$ref": "#/entities/AiRouterConfig" },
+      "description": "Per-workspace shared AI model routing rules and daily paid usage caps."
+    },
+    "/ai_runs/{runId}": {
+      "schema": { "$ref": "#/entities/AiRun" },
+      "description": "Recorded AI execution outputs and side-by-side comparison ratings scoped to ownerId."
+    },
+    "/content_calendar_items/{itemId}": {
+      "schema": { "$ref": "#/entities/ContentCalendarItem" },
+      "description": "Project-scoped content calendar database tracking generated and outstanding scenes in the 9-column production format plus optional brief/orchestration state."
+    },
+    "/production_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProductionProject" },
+      "description": "Persistent autonomous content production projects converted from approved content calendar entries."
+    },
+    "/production_work_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ProductionWorkOrder" },
+      "description": "Dependency-tracked production work orders scoped to ownerId and parent ProductionProject."
+    },
+    "/production_api_jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/ProductionApiJob" },
+      "description": "Idempotent external API generation job logs scoped to ownerId."
+    },
+    "/production_settings/{userId}": {
+      "schema": { "$ref": "#/entities/ProductionSettings" },
+      "description": "Per-workspace autonomy checkpoints and modular skill registry configuration."
+    }
+  }
+}

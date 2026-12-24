@@ -1,0 +1,8 @@
+{
+  "name": "VeloGen AI - Multi-Modal Creative Studio",
+  "description": "Advanced AI studio featuring cinematic video production, pro image generation/editing, real-time voice conversation, and deep content analysis using the latest Gemini and Veo models.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": []
+}
