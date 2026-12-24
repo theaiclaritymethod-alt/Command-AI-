@@ -25,13 +25,40 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const pdfjsDir = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+          const distPdfjs = path.resolve(distDir, 'pdfjs');
+          for (const sub of ['cmaps', 'standard_fonts']) {
+            const from = path.join(pdfjsDir, sub);
+            if (fs.existsSync(distDir) && fs.existsSync(from)) {
+              fs.cpSync(from, path.join(distPdfjs, sub), {recursive: true, force: true});
+            }
+          }
         },
       },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
-      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
+      include: [
+        '@breezystack/lamejs',
+        'clsx',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
+        'jszip',
+        'lucide-react',
+        'pino',
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react-hook-form',
+        '@hookform/resolvers/zod',
+        'tailwind-merge',
+        'three',
+        'three/addons/controls/OrbitControls.js',
+        'three/addons/environments/RoomEnvironment.js',
+        'zod',
+      ],
     },
     resolve: {
       dedupe: ['react', 'react-dom'],
