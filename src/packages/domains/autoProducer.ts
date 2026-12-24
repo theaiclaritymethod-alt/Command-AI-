@@ -72,16 +72,17 @@ function buildBeatImagePrompt(
 
 function buildNarrationScript(project: VideoProjectRecord, shots: VideoShotRecord[]): string {
   const fromProject = extractSpokenTtsScript(project.scriptText);
-  if (fromProject.length >= 10) {
-    return fromProject.slice(0, 3800);
-  }
   const ordered = [...shots].sort((a, b) => a.beatNumber - b.beatNumber);
   const fromShots = ordered
     .map((s) => extractSpokenTtsScript(s.scriptExcerpt))
     .filter(Boolean)
     .join(' ')
     .trim();
-  return fromShots.slice(0, 3800);
+  // Use whichever covers more of the video: a short project script must not
+  // replace the fuller spoken lines written on the individual beats.
+  const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+  const best = wordCount(fromShots) > wordCount(fromProject) ? fromShots : fromProject;
+  return best.slice(0, 3800);
 }
 
 export async function produceSingleBeatImage(params: {

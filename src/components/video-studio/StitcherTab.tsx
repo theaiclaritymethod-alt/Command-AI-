@@ -274,6 +274,8 @@ export function StitcherTab({
 
   // Animation / export loop control
   const rafRef = React.useRef<number | null>(null);
+  // Export has its own frame handle so stopping the preview can't cancel a render.
+  const exportRafRef = React.useRef<number | null>(null);
   const lastTickRef = React.useRef<number>(0);
   const timeRef = React.useRef<number>(0);
   const recorderRef = React.useRef<MediaRecorder | null>(null);
@@ -671,6 +673,7 @@ export function StitcherTab({
   React.useEffect(() => {
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (exportRafRef.current !== null) cancelAnimationFrame(exportRafRef.current);
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         try {
           cancelExportRef.current = true;
@@ -1109,7 +1112,7 @@ export function StitcherTab({
   };
 
   // Export real video via Canvas captureStream + Web Audio MediaRecorder
-  const handleExportVideo = async () => {
+  const startExport = async () => {
     if (scenes.length === 0 || !canvasRef.current || isExporting) return;
     if (typeof MediaRecorder === 'undefined' || !canvasRef.current.captureStream) {
       setExportError(
@@ -1308,15 +1311,29 @@ export function StitcherTab({
         }, 120);
         return;
       }
-      rafRef.current = requestAnimationFrame(step);
+      exportRafRef.current = requestAnimationFrame(step);
     };
 
-    rafRef.current = requestAnimationFrame(step);
+    exportRafRef.current = requestAnimationFrame(step);
+  };
+
+  const handleExportVideo = async () => {
+    try {
+      await startExport();
+    } catch (err) {
+      console.error('Video export could not start:', err);
+      pauseAllMedia();
+      isExportingRef.current = false;
+      setIsExporting(false);
+      setExportError(
+        `Video export could not start: ${err instanceof Error ? err.message : 'unknown error'}`
+      );
+    }
   };
 
   const handleCancelExport = () => {
     cancelExportRef.current = true;
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    if (exportRafRef.current !== null) cancelAnimationFrame(exportRafRef.current);
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
       recorderRef.current.stop();
     }
