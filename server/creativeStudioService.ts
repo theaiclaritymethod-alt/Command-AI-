@@ -2,6 +2,7 @@ import type http from 'node:http';
 import { GoogleGenAI, Modality, type LiveServerMessage } from '@google/genai';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { verifyFirebaseIdToken } from './authMiddleware.ts';
+import { paidMediaBlockReason } from './paidMedia.ts';
 
 export const LAB_ASPECT_RATIOS = [
   '1:1',
@@ -176,6 +177,11 @@ export async function generateLabImage(params: {
   const imageSize =
     params.imageSize === '2K' || params.imageSize === '4K' ? params.imageSize : '1K';
 
+  const blocked = paidMediaBlockReason();
+  if (blocked) {
+    throw new CreativeStudioError(blocked, 403, 'PAID_MEDIA_OFF');
+  }
+
   const { ai } = getClients();
   const started = Date.now();
 
@@ -241,6 +247,11 @@ export async function editLabImage(params: {
   const modelUsed: LabImageModel = LAB_IMAGE_MODELS.includes(params.modelId as LabImageModel)
     ? (params.modelId as LabImageModel)
     : 'gemini-3.1-flash-lite-image';
+
+  const blocked = paidMediaBlockReason();
+  if (blocked) {
+    throw new CreativeStudioError(blocked, 403, 'PAID_MEDIA_OFF');
+  }
 
   const { ai } = getClients();
   const started = Date.now();

@@ -18,6 +18,7 @@ import {
   stripMarkdownDelimiters,
   truncateCleanly,
 } from '../domains/ttsSanitizer.ts';
+import { findApprovalForWork } from './approvalLookup.ts';
 import type {
   VideoExportPackRecord,
   VideoGenerationResultRecord,
@@ -704,7 +705,18 @@ export async function saveVideoExportPackDoc(params: {
       createdAt: serverTimestamp(),
     });
 
-    if (params.submitForApproval) {
+    // One approval per video: reuse it, or reopen it after changes.
+    const existing = params.submitForApproval
+      ? await findApprovalForWork({ uid: params.uid, videoProjectId: params.videoProjectId })
+      : null;
+    if (existing?.status === 'Changes Requested') {
+      batch.update(doc(db, 'approvals', existing.id), {
+        status: 'Pending',
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (params.submitForApproval && !existing) {
       const approvalId = makeId('app');
       const calMatch = /\[Calendar:[a-zA-Z0-9_-]+:Day\d{1,3}\]/.exec(
         params.projectCreatorNotes ?? ''

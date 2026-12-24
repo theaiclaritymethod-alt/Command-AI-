@@ -1,9 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { spawn } from 'child_process';
 import { GoogleGenAI } from '@google/genai';
 import { stripMarkdownDelimiters } from '../src/packages/domains/ttsSanitizer.ts';
+import { paidMediaBlockReason } from './paidMedia.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -107,72 +107,39 @@ function parseBase64Image(dataUrlOrPath: string): { mime: string; base64: string
   return null;
 }
 
-function getDimensions(aspectRatio: '16:9' | '9:16' | '1:1'): { width: number; height: number } {
-  if (aspectRatio === '9:16') return { width: 720, height: 1280 };
-  if (aspectRatio === '1:1') return { width: 1080, height: 1080 };
-  return { width: 1280, height: 720 };
-}
-
-function runFfmpegPanZoom(params: {
-  inputImagePath: string;
-  outputVideoPath: string;
-  durationSec: number;
-  width: number;
-  height: number;
-}): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const fps = 30;
-    const totalFrames = Math.max(30, Math.round(params.durationSec * fps));
-    const vf = `zoompan=z='min(zoom+0.0012,1.2)':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${params.width}x${params.height}:fps=${fps}`;
-
-    const args = [
-      '-loop',
-      '1',
-      '-i',
-      params.inputImagePath,
-      '-vf',
-      vf,
-      '-t',
-      String(params.durationSec),
-      '-c:v',
-      'libx264',
-      '-pix_fmt',
-      'yuv420p',
-      '-y',
-      params.outputVideoPath,
-    ];
-
-    const proc = spawn('ffmpeg', args);
-    let stderr = '';
-
-    proc.stderr.on('data', (chunk) => {
-      stderr += chunk.toString();
-    });
-
-    proc.on('close', (code) => {
-      if (code === 0 && fs.existsSync(params.outputVideoPath)) {
-        resolve();
-      } else {
-        reject(
-          new VisualGeneratorError(
-            `FFmpeg slow pan/zoom failed (exit code ${code}): ${stderr.slice(-300)}`,
-            500,
-            'FFMPEG_ERROR'
-          )
-        );
-      }
-    });
-
-    proc.on('error', (err) => {
-      reject(
-        new VisualGeneratorError(
-          `Unable to run FFmpeg: ${err.message}`,
-          500,
-          'FFMPEG_SPAWN_ERROR'
-        )
-      );
-    });
+// Free image generation through UnoRouter's OpenAI-compatible endpoint.
+async function generateWithUnoRouter(
+  apiKey: string,
+  prompt: string,
+  aspectRatio: '16:9' | '9:16' | '1:1'
+): Promise<{ dataUrl: string; model: string }> {
+  const model = process.env.UNOROUTER_IMAGE_MODEL?.trim() || 'flux-2-dev:free';
+  const baseUrl = (process.env.UNOROUTER_BASE_URL?.trim() || 'https://api.unorouter.com/v1').replace(/\/+$/, '');
+  const size = aspectRatio === '16:9' ? '1792x1024' : aspectRatio === '9:16' ? '1024x1792' : '1024x1024';
+  const res = await fetch(`${baseUrl}/images/generations`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, prompt, n: 1, size }),
+    signal: AbortSignal.timeout(120_000),
   });
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 220);
+    throw new VisualGeneratorError(`UnoRouter image error (HTTP ${res.status}): ${detail}`, res.status, 'API_ERROR');
+  }
+  const body = (await res.json()) as { data?: Array<{ b64_json?: string; url?: string }> };
+  const image = body.data?.[0];
+  if (image?.b64_json) return { dataUrl: `data:image/png;base64,${image.b64_json}`, model };
+  if (image?.url?.startsWith('data:image/')) return { dataUrl: image.url, model };
+  if (image?.url?.startsWith('https://')) {
+    // Copy the picture now: provider links expire.
+    const file = await fetch(image.url, { signal: AbortSignal.timeout(60_000) });
+    const mime = file.headers.get('content-type')?.split(';')[0] ?? '';
+    if (file.ok && mime.startsWith('image/')) {
+      const base64 = Buffer.from(await file.arrayBuffer()).toString('base64');
+      return { dataUrl: `data:${mime};base64,${base64}`, model };
+    }
+  }
+  throw new VisualGeneratorError('UnoRouter returned no image data.', 502, 'NO_IMAGE_DATA');
 }
 
 export async function generateSceneVisual(
@@ -184,38 +151,39 @@ export async function generateSceneVisual(
   const aspectRatio = params.aspectRatio || '16:9';
   const durationSec = Math.min(30, Math.max(2, Math.round(params.durationSec || 8)));
   const mode = params.mode === 'video' ? 'video' : 'image';
-  const dims = getDimensions(aspectRatio);
 
   const visualPrompt = cleanVisualPrompt(params.visualPrompt);
   const ref = params.referenceImageUrl ? parseBase64Image(params.referenceImageUrl) : null;
 
   // Handle case where user provided a reference image to use as the base visual
   if (params.useReferenceAsStill && ref) {
-    const timestamp = Date.now();
-    const stillFileName = `still_${cleanId}_scene${sceneId}_${timestamp}.png`;
-    const videoFileName = `video_${cleanId}_scene${sceneId}_${timestamp}.mp4`;
-    const stillFilePath = path.join(SCENES_MEDIA_DIR, stillFileName);
-    const videoFilePath = path.join(SCENES_MEDIA_DIR, videoFileName);
-
-    fs.writeFileSync(stillFilePath, Buffer.from(ref.base64, 'base64'));
-
-    await runFfmpegPanZoom({
-      inputImagePath: stillFilePath,
-      outputVideoPath: videoFilePath,
-      durationSec,
-      width: dims.width,
-      height: dims.height,
-    });
-
     return {
       sceneId,
       status: 'READY',
-      assetUrl: `/media/scenes/${videoFileName}`,
-      stillAssetUrl: `/media/scenes/${stillFileName}`,
-      filePath: videoFilePath,
-      stillFilePath,
+      assetUrl: `data:${ref.mime};base64,${ref.base64}`,
       provider: 'user-reference',
-      model: 'ffmpeg-kenburns',
+      model: 'user-upload',
+      generationMode: 'image',
+      durationSec,
+      latencyMs: Date.now() - started,
+    };
+  }
+
+  // Free route first for text-to-image (it cannot take a reference picture).
+  const unoKey = process.env.UNOROUTER_API_KEY?.trim();
+  if (mode === 'image' && unoKey && !ref && !params.modelId) {
+    const avoid = params.negativePrompt?.trim();
+    const out = await generateWithUnoRouter(
+      unoKey,
+      avoid ? `${visualPrompt}\nAvoid: ${avoid}` : visualPrompt,
+      aspectRatio
+    );
+    return {
+      sceneId,
+      status: 'READY',
+      assetUrl: out.dataUrl,
+      provider: 'unorouter',
+      model: out.model,
       generationMode: 'image',
       durationSec,
       latencyMs: Date.now() - started,
@@ -223,6 +191,11 @@ export async function generateSceneVisual(
   }
 
   // Call real AI image or video generation API
+  const blocked = paidMediaBlockReason();
+  if (blocked) {
+    throw new VisualGeneratorError(blocked, 403, 'PAID_MEDIA_OFF');
+  }
+
   const ai = getGeminiClient();
 
   if (mode === 'image') {
@@ -266,31 +239,11 @@ export async function generateSceneVisual(
         );
       }
 
-      const timestamp = Date.now();
-      const stillFileName = `still_${cleanId}_scene${sceneId}_${timestamp}.png`;
-      const videoFileName = `video_${cleanId}_scene${sceneId}_${timestamp}.mp4`;
-      const stillFilePath = path.join(SCENES_MEDIA_DIR, stillFileName);
-      const videoFilePath = path.join(SCENES_MEDIA_DIR, videoFileName);
-
-      // Save still image to disk
-      fs.writeFileSync(stillFilePath, Buffer.from(outputImg.data, 'base64'));
-
-      // Generate slow pan/zoom video with FFmpeg
-      await runFfmpegPanZoom({
-        inputImagePath: stillFilePath,
-        outputVideoPath: videoFilePath,
-        durationSec,
-        width: dims.width,
-        height: dims.height,
-      });
-
+      const imageMime = (outputImg as { mime_type?: string }).mime_type || 'image/png';
       return {
         sceneId,
         status: 'READY',
-        assetUrl: `/media/scenes/${videoFileName}`,
-        stillAssetUrl: `/media/scenes/${stillFileName}`,
-        filePath: videoFilePath,
-        stillFilePath,
+        assetUrl: `data:${imageMime};base64,${outputImg.data}`,
         provider: 'gemini',
         model: modelUsed,
         generationMode: 'image',
@@ -306,7 +259,11 @@ export async function generateSceneVisual(
           ? 403
           : 502;
       const code = status === 429 ? 'RATE_LIMIT_EXCEEDED' : 'API_ERROR';
-      throw new VisualGeneratorError(errMsg, status, code);
+      const hint =
+        status === 403 || status === 429
+          ? 'Image generation needs a billing-enabled Gemini API key (image models have no free tier). You can upload your own images instead. Google said: '
+          : '';
+      throw new VisualGeneratorError(hint + errMsg, status, code);
     }
   }
 

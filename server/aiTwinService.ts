@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { extractSpokenTtsScript } from '../src/packages/domains/ttsSanitizer.ts';
+import { paidMediaBlockReason } from './paidMedia.ts';
 
 export const GEMINI_TWIN_VOICES = ['Zephyr', 'Kore', 'Fenrir', 'Puck', 'Charon'] as const;
 export type GeminiTwinVoice = (typeof GEMINI_TWIN_VOICES)[number];
@@ -131,6 +132,11 @@ export async function generateTwinPortrait(params: {
   )
     ? (params.modelId as GeminiTwinImageModel)
     : 'gemini-3.1-flash-lite-image';
+
+  const blocked = paidMediaBlockReason();
+  if (blocked) {
+    throw new AiTwinServiceError(blocked, 403, 'PAID_MEDIA_OFF');
+  }
 
   const { ai } = getClients();
   const started = Date.now();
@@ -314,6 +320,11 @@ export async function animateTwinPortrait(params: {
   const durationLabel = `${clampedDuration}s`;
   const resolution = params.resolution === '1080p' ? '1080p' : '720p';
   const modelUsed = 'gemini-omni-1.2-flash';
+
+  const blocked = paidMediaBlockReason();
+  if (blocked) {
+    throw new AiTwinServiceError(blocked, 403, 'PAID_MEDIA_OFF');
+  }
 
   const { mediaBetaAi } = getClients();
   const apiKey = getGeminiApiKey();

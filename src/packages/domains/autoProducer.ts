@@ -101,10 +101,9 @@ export async function produceSingleBeatImage(params: {
       ? params.project.aspectRatio
       : '16:9';
 
-  // Mark shot as in-progress if callback provided
-  if (params.onUpdateShotStatus) {
-    await params.onUpdateShotStatus(params.shot.id, 'prompt ready').catch(() => {});
-  }
+  // A failed attempt must not undo a scene that already has a usable picture.
+  const current = (await getProjectBeatImages(params.project.id))[params.shot.id];
+  const hasUsableImage = Boolean(current) && !current.dataUrl.startsWith('/media/');
 
   const res = await authorizedFetch('/api/v1/visual-generator/generate-scene', {
     method: 'POST',
@@ -136,7 +135,7 @@ export async function produceSingleBeatImage(params: {
     const errorMsg =
       payload.error ||
       `Visual Generator failed with HTTP ${res.status}. Real API image/video generation required.`;
-    if (params.onUpdateShotStatus) {
+    if (params.onUpdateShotStatus && !hasUsableImage) {
       await params.onUpdateShotStatus(params.shot.id, 'needs retry').catch(() => {});
     }
     throw new Error(errorMsg);
@@ -144,7 +143,9 @@ export async function produceSingleBeatImage(params: {
 
   const saved = await saveBeatImage(params.project.id, params.shot.id, {
     dataUrl: payload.assetUrl,
-    mimeType: payload.assetUrl.endsWith('.mp4') ? 'video/mp4' : 'image/png',
+    mimeType:
+      /^data:([^;]+);/.exec(payload.assetUrl)?.[1] ??
+      (payload.assetUrl.endsWith('.mp4') ? 'video/mp4' : 'image/png'),
     promptUsed: visualPrompt,
     modelUsed: payload.model || 'gemini-3.1-flash-lite-image',
     createdAt: Date.now(),
@@ -154,7 +155,8 @@ export async function produceSingleBeatImage(params: {
     throw new Error('Browser storage could not save the generated visual asset.');
   }
 
-  if (params.onUpdateShotStatus && params.shot.status !== 'approved') {
+  // A new picture always needs a fresh approval.
+  if (params.onUpdateShotStatus) {
     await params.onUpdateShotStatus(params.shot.id, 'generated').catch(() => {});
   }
 
@@ -261,7 +263,9 @@ export async function runWorkerAutoProduction(params: {
 
   for (let i = 0; i < orderedShots.length; i++) {
     const shot = orderedShots[i];
-    const hasExisting = Boolean(existingImages[shot.id]);
+    // Old '/media/' links point at temporary server files, so make those again.
+    const hasExisting =
+      Boolean(existingImages[shot.id]) && !existingImages[shot.id].dataUrl.startsWith('/media/');
     if (hasExisting && !params.forceRegenerateImages) {
       imagesSkipped += 1;
       params.onProgress({
@@ -421,18 +425,22 @@ export async function runWorkerAutoProduction(params: {
       qaIssues = ['QA check failed to run. Please retry from Video Studio.'];
     }
 
+    // Never queue a deliverable for approval while scenes are still missing pictures.
+    const missingVisuals = orderedShots.length - imagesGenerated - imagesSkipped;
+    const readyForApproval = qaPassed && missingVisuals === 0;
+
     try {
       await params.onSaveExportPack({
         videoProjectId: params.project.id,
-        title: qaPassed
+        title: readyForApproval
           ? `${params.project.title} — Ready for Approval`
-          : `${params.project.title} — Draft (QA Held)`,
+          : `${params.project.title} — Draft (Held)`,
         markdownContent: `${qaPassed ? `**QA Passed (${qaScore}/100):** ${qaSummary}\n\n` : `**QA Blocked (${qaScore}/100):** ${qaSummary}\n\n`}${mediaHeader}\n${compiled.markdownContent}`.slice(0, 29500),
         approvedShotCount: Math.max(compiled.approvedShotCount, imagesGenerated + imagesSkipped),
         totalShotCount: orderedShots.length,
-        submitForApproval: qaPassed,
+        submitForApproval: readyForApproval,
       });
-      packSubmitted = qaPassed;
+      packSubmitted = readyForApproval;
     } catch (err) {
       packError = err instanceof Error ? err.message : 'Unable to save production pack.';
     }
@@ -443,7 +451,9 @@ export async function runWorkerAutoProduction(params: {
       total: 1,
       message: qaPassed && packSubmitted
         ? `QA passed (${qaScore}/100) — delivered to Approval Center for your sign-off.`
-        : `Held by QA Director (${qaScore}/100) — fix issues before sending to Approvals.`,
+        : missingVisuals > 0
+          ? `${missingVisuals} scene(s) still need a picture, so nothing was sent to Approvals.`
+          : `Held by QA Director (${qaScore}/100) — fix issues before sending to Approvals.`,
     });
 
     return {

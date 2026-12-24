@@ -38,6 +38,7 @@ import {
   parseTaskTag,
   parseVideoProjectTag,
 } from '../domains/pipelineLinks.ts';
+import { findApprovalForWork } from './approvalLookup.ts';
 import type {
   BusinessSettingsInput,
   CreateAuthorBookInput,
@@ -444,6 +445,25 @@ export async function submitExecutiveMission(params: {
     },
   });
 
+  // Don't open a second copy of a mission that is still unfinished.
+  const sameGoal = await getDocs(
+    query(collection(db, 'missions'), where('ownerId', '==', uid), where('goal', '==', goal.trim()))
+  );
+  for (const existingMission of sameGoal.docs) {
+    const linked = await getDocs(
+      query(
+        collection(db, 'tasks'),
+        where('ownerId', '==', uid),
+        where('missionId', '==', existingMission.id)
+      )
+    );
+    if (linked.docs.some((t) => t.data().status !== 'Done')) {
+      throw new Error(
+        'This mission is already open. Find it in Workflow and finish it there instead of issuing it again.'
+      );
+    }
+  }
+
   try {
     const batch = writeBatch(db);
 
@@ -571,8 +591,7 @@ export async function moveWorkflowTaskStage(
     if (nextStage === 'Approval' && options?.task) {
       const task = options.task;
       const taskTag = formatTaskTag(task.id);
-      const alreadyExists = (options.existingApprovals ?? []).some((a) => {
-        if (a.status === 'Approved') return false;
+      const matched = (options.existingApprovals ?? []).find((a) => {
         if (parseTaskTag(a.summary) === task.id) return true;
         return (
           a.title.trim().toLowerCase() === task.title.trim().toLowerCase() &&
@@ -580,7 +599,18 @@ export async function moveWorkflowTaskStage(
         );
       });
 
-      if (!alreadyExists) {
+      if (matched?.status === 'Changes Requested') {
+        batch.update(doc(db, 'approvals', matched.id), {
+          status: 'Pending',
+          updatedAt: serverTimestamp(),
+        });
+        approvalCreated = true;
+      } else if (matched?.status === 'Approved') {
+        // Already signed off: don't ask again.
+        batch.update(taskRef, { stage: 'Approval', status: 'Done', updatedAt: serverTimestamp() });
+      }
+
+      if (!matched) {
         const approvalId = makeDocId('app');
         const calRef = parseCalendarTag(task.description);
         const videoId = parseVideoProjectTag(task.description);
@@ -826,6 +856,29 @@ export async function submitDeliverableForApproval(params: {
     .slice(0, 2000);
 
   try {
+    // One approval per piece of work: reuse it, or reopen it after changes.
+    const existing = await findApprovalForWork(params);
+    if (existing) {
+      if (existing.status !== 'Approved') {
+        const reopen = writeBatch(db);
+        if (existing.status === 'Changes Requested') {
+          reopen.update(doc(db, 'approvals', existing.id), {
+            status: 'Pending',
+            updatedAt: serverTimestamp(),
+          });
+        }
+        if (params.taskId) {
+          reopen.update(doc(db, 'tasks', params.taskId), {
+            stage: 'Approval',
+            status: 'Pending',
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await reopen.commit();
+      }
+      return existing.id;
+    }
+
     const batch = writeBatch(db);
     const payload: Record<string, unknown> = {
       ownerId: params.uid,

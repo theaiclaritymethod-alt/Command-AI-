@@ -222,7 +222,8 @@ Keep summary to 1 clear plain-English sentence and issues concise (max 4 items).
       ? parsed.issues.map((i) => String(i).trim()).filter(Boolean).slice(0, 4)
       : [];
     const score = Math.max(0, Math.min(100, Math.round(Number(parsed.score ?? 0))));
-    const passed = Boolean(parsed.passed) && score >= 70 && issues.length === 0;
+    // Minor suggestions must not block a deliverable the reviewer has passed.
+    const passed = Boolean(parsed.passed) && score >= 70;
     return {
       passed,
       score,
