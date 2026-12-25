@@ -421,7 +421,7 @@ service cloud.firestore {
     }
 
     function isValidAiProvider(providerId) {
-      return providerId in ['unorouter', 'gemini', 'qwen', 'elevenlabs', 'openai', 'openrouter', 'custom-1', 'custom-2'];
+      return providerId in ['unorouter', 'cloudflare', 'pollinations', 'gemini', 'qwen', 'elevenlabs', 'openai', 'openrouter', 'custom-1', 'custom-2'];
     }
 
     function isValidAiRouterConfig(data) {

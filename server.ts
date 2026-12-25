@@ -5,6 +5,11 @@ import dotenv from 'dotenv';
 import { DEFAULT_RESPONSES_CONFIG } from './src/packages/ai-core/index.ts';
 import type { AiProviderId } from './src/packages/domains/aiRouter.ts';
 import {
+  defaultModelRouter,
+  isAiTask,
+  type ModelRoute,
+} from './src/packages/domains/modelRouter.ts';
+import {
   AiRouterError,
   executeAiThroughRouter,
   fetchElevenLabsVoices,
@@ -12,6 +17,13 @@ import {
   getRouterProviderStatuses,
   synthesizeElevenLabsSpeech,
 } from './server/aiRouterService.ts';
+import {
+  SecretKey,
+  getSecretKeyNames,
+  getSecretPresenceMap,
+  readSecretValue,
+} from './server/secretKeys.ts';
+import { executeAiTask } from './server/taskModelRouter.ts';
 import {
   createUserRateLimiter,
   requireVerifiedUser,
@@ -61,6 +73,41 @@ import {
 
 dotenv.config();
 
+/**
+ * Fetch and inject secrets securely from Doppler vault in-memory at server startup
+ * so no .env files or plaintext keys are stored on disk.
+ */
+async function loadDopplerSecretsIntoMemory() {
+  const token = readSecretValue(SecretKey.DOPPLER_TOKEN);
+  if (!token) return;
+
+  try {
+    const res = await fetch('https://api.doppler.com/v3/configs/config/secrets', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) {
+      console.warn(`[Doppler Vault] Warning: Unable to fetch secrets (HTTP ${res.status}). Using fallback environment variables.`);
+      return;
+    }
+    const data = (await res.json()) as { secrets?: Record<string, { computed?: string }> };
+    if (data && data.secrets) {
+      let count = 0;
+      for (const [key, valObj] of Object.entries(data.secrets)) {
+        if (valObj && typeof valObj.computed === 'string' && valObj.computed) {
+          process.env[key] = valObj.computed;
+          count++;
+        }
+      }
+      console.log(`[Doppler Vault] Successfully loaded ${count} secret(s) securely into server memory.`);
+    }
+  } catch (err) {
+    console.warn('[Doppler Vault] Error fetching secrets:', err instanceof Error ? err.message : String(err));
+  }
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -82,6 +129,8 @@ function isValidProviderId(val: unknown): val is AiProviderId {
 }
 
 async function startServer() {
+  await loadDopplerSecretsIntoMemory();
+
   const app = express();
   app.use(express.json({ limit: '2mb' }));
 
@@ -98,6 +147,7 @@ async function startServer() {
       orchestrationReady: true,
       geminiConfigured: status.providers.some((p) => p.id === 'gemini' && p.configured),
       configuredProviders: status.providers.filter((p) => p.configured).map((p) => p.id),
+      vaultProvider: readSecretValue(SecretKey.DOPPLER_TOKEN) ? 'Doppler Vault' : 'Local Environment',
     });
   });
 
@@ -195,6 +245,76 @@ async function startServer() {
       }
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Unable to execute AI request.',
+      });
+    }
+  });
+
+  // Task-based model routing registry & non-secret key presence report
+  app.get('/api/v1/ai-router/tasks', requireVerifiedUser, readRateLimit, (_req, res) => {
+    res.json({
+      routes: defaultModelRouter.listRoutes(),
+      secretKeyNames: getSecretKeyNames(),
+      secretKeysConfigured: getSecretPresenceMap(),
+    });
+  });
+
+  app.post('/api/v1/ai-router/execute-task', requireVerifiedUser, aiRateLimit, async (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const task = body.task;
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+      const systemInstruction =
+        typeof body.systemInstruction === 'string' ? body.systemInstruction.slice(0, 12000) : undefined;
+
+      if (!isAiTask(task)) {
+        res.status(400).json({ error: 'Valid AiTask identifier is required.' });
+        return;
+      }
+      if (!prompt || prompt.length > 40000) {
+        res.status(400).json({ error: 'Prompt text (1..40,000 chars) is required.' });
+        return;
+      }
+
+      let override: ModelRoute | null = null;
+      if (body.override && typeof body.override === 'object') {
+        const raw = body.override as Record<string, unknown>;
+        const overrideProvider = raw.provider;
+        const overrideModelId = typeof raw.modelId === 'string' ? raw.modelId.trim() : '';
+        if (!isValidProviderId(overrideProvider) || !overrideModelId || overrideModelId.length > 160) {
+          res.status(400).json({ error: 'Manual override requires valid provider and modelId.' });
+          return;
+        }
+        override = {
+          provider: overrideProvider,
+          modelId: overrideModelId,
+          tier: raw.tier === 'Paid' ? 'Paid' : 'Free',
+          modality: raw.modality === 'image' || raw.modality === 'audio' ? raw.modality : 'text',
+        };
+      }
+
+      const result = await executeAiTask({
+        task,
+        prompt,
+        systemInstruction,
+        override,
+        allowFreeFallback: body.allowFreeFallback !== false,
+        dailyPaidCap:
+          typeof body.dailyPaidCap === 'number'
+            ? Math.min(500, Math.max(0, body.dailyPaidCap))
+            : 20,
+        paidCallsToday:
+          typeof body.paidCallsToday === 'number' ? Math.max(0, body.paidCallsToday) : 0,
+        workspaceKey: req.authUser!.uid,
+      });
+
+      res.json(result);
+    } catch (err) {
+      if (err instanceof AiRouterError) {
+        res.status(err.status).json({ error: err.message, code: err.code });
+        return;
+      }
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to execute AI task.',
       });
     }
   });

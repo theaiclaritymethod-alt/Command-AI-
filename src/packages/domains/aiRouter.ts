@@ -134,12 +134,12 @@ export const AI_PROVIDERS: AiProviderDescriptor[] = [
   },
   {
     id: 'custom-2',
-    label: 'Custom Provider 2',
-    envVarName: 'CUSTOM_AI_2_API_KEY',
-    optionalUrlEnvVar: 'CUSTOM_AI_2_BASE_URL',
+    label: 'Command AI Arena',
+    envVarName: 'ARENA_API_KEY',
+    optionalUrlEnvVar: 'ARENA_BASE_URL',
     modality: 'llm',
     supportsLiveSync: true,
-    summary: 'Second extensible OpenAI-compatible endpoint slot in Secrets.',
+    summary: 'Arena AI multi-model gateway endpoint configured via ARENA_API_KEY.',
   },
 ];
 

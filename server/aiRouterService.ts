@@ -13,6 +13,7 @@ import {
   getCloudflareCredentials,
 } from './freeImageService.ts';
 import { paidMediaBlockReason } from './paidMedia.ts';
+import { SecretKey, readSecretValue } from './secretKeys.ts';
 
 export interface ProviderStatusEntry {
   id: AiProviderId;
@@ -125,13 +126,13 @@ interface ResolvedProviderConfig {
 function resolveProviderConfig(providerId: AiProviderId): ResolvedProviderConfig | null {
   switch (providerId) {
     case 'gemini': {
-      const apiKey = cleanEnvValue(process.env.GEMINI_API_KEY);
+      const apiKey = readSecretValue(SecretKey.GEMINI_API_KEY);
       return apiKey ? { apiKey, baseUrl: '', label: 'Google Gemini' } : null;
     }
     case 'unorouter': {
-      const apiKey = cleanEnvValue(process.env.UNOROUTER_API_KEY);
+      const apiKey = readSecretValue(SecretKey.UNOROUTER_API_KEY);
       const baseUrl = validateSafeHttpsBaseUrl(
-        process.env.UNOROUTER_BASE_URL,
+        readSecretValue(SecretKey.UNOROUTER_BASE_URL),
         'https://api.unorouter.com/v1'
       );
       return apiKey && baseUrl ? { apiKey, baseUrl, label: 'UnoRouter' } : null;
@@ -154,58 +155,58 @@ function resolveProviderConfig(providerId: AiProviderId): ResolvedProviderConfig
       };
     }
     case 'qwen': {
-      const apiKey = cleanEnvValue(process.env.QWEN_API_KEY);
+      const apiKey = readSecretValue(SecretKey.QWEN_API_KEY);
       const baseUrl = validateSafeHttpsBaseUrl(
-        process.env.QWEN_BASE_URL,
+        readSecretValue(SecretKey.QWEN_BASE_URL),
         'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
       );
       return apiKey && baseUrl ? { apiKey, baseUrl, label: 'Qwen (DashScope)' } : null;
     }
     case 'elevenlabs': {
-      const apiKey = cleanEnvValue(process.env.ELEVENLABS_API_KEY);
+      const apiKey = readSecretValue(SecretKey.ELEVENLABS_API_KEY);
       return apiKey
         ? { apiKey, baseUrl: 'https://api.elevenlabs.io/v1', label: 'ElevenLabs' }
         : null;
     }
     case 'openai': {
-      const apiKey = cleanEnvValue(process.env.OPENAI_API_KEY);
+      const apiKey = readSecretValue(SecretKey.OPENAI_API_KEY);
       return apiKey
         ? { apiKey, baseUrl: 'https://api.openai.com/v1', label: 'OpenAI' }
         : null;
     }
     case 'openrouter': {
-      const apiKey = cleanEnvValue(process.env.OPENROUTER_API_KEY);
+      const apiKey = readSecretValue(SecretKey.OPENROUTER_API_KEY);
       return apiKey
         ? { apiKey, baseUrl: 'https://openrouter.ai/api/v1', label: 'OpenRouter' }
         : null;
     }
     case 'custom-1': {
-      const customKey = cleanEnvValue(process.env.CUSTOM_AI_API_KEY);
-      const anyApiKey = cleanEnvValue(process.env.ANYAPI_API_KEY);
+      const customKey = readSecretValue(SecretKey.CUSTOM_AI_API_KEY);
+      const anyApiKey = readSecretValue(SecretKey.ANYAPI_API_KEY);
       const apiKey = customKey || anyApiKey;
       const fallbackUrl = anyApiKey && !customKey ? 'https://api.anyapi.ai/v1' : '';
       const baseUrl = validateSafeHttpsBaseUrl(
-        process.env.CUSTOM_AI_BASE_URL || process.env.ANYAPI_BASE_URL,
+        readSecretValue(SecretKey.CUSTOM_AI_BASE_URL) || readSecretValue(SecretKey.ANYAPI_BASE_URL),
         fallbackUrl
       );
       const defaultLabel = anyApiKey && !customKey ? 'AnyAPI' : 'Custom Provider 1';
-      const label = cleanEnvValue(process.env.CUSTOM_AI_NAME) || defaultLabel;
-      const customDefaultModel = cleanEnvValue(process.env.CUSTOM_AI_DEFAULT_MODEL);
+      const label = readSecretValue(SecretKey.CUSTOM_AI_NAME) || defaultLabel;
+      const customDefaultModel = readSecretValue(SecretKey.CUSTOM_AI_DEFAULT_MODEL);
       return apiKey && baseUrl ? { apiKey, baseUrl, label, customDefaultModel } : null;
     }
     case 'custom-2': {
-      const customKey = cleanEnvValue(process.env.CUSTOM_AI_2_API_KEY);
-      const arenaApiKey = cleanEnvValue(process.env.ARENA_API_KEY);
+      const customKey = readSecretValue(SecretKey.CUSTOM_AI_2_API_KEY);
+      const arenaApiKey = readSecretValue(SecretKey.ARENA_API_KEY);
       const apiKey = customKey || arenaApiKey;
       const fallbackUrl = arenaApiKey && !customKey ? 'https://api.arena.ai/v1' : '';
       const baseUrl = validateSafeHttpsBaseUrl(
-        process.env.CUSTOM_AI_2_BASE_URL || process.env.ARENA_BASE_URL,
+        readSecretValue(SecretKey.CUSTOM_AI_2_BASE_URL) || readSecretValue(SecretKey.ARENA_BASE_URL),
         fallbackUrl
       );
       const defaultLabel = arenaApiKey && !customKey ? 'Command AI Arena' : 'Custom Provider 2';
-      const label = cleanEnvValue(process.env.CUSTOM_AI_2_NAME) || defaultLabel;
+      const label = readSecretValue(SecretKey.CUSTOM_AI_2_NAME) || defaultLabel;
       const customDefaultModel =
-        cleanEnvValue(process.env.CUSTOM_AI_2_DEFAULT_MODEL) ||
+        readSecretValue(SecretKey.CUSTOM_AI_2_DEFAULT_MODEL) ||
         (arenaApiKey && !customKey ? 'arena-auto' : '');
       return apiKey && baseUrl ? { apiKey, baseUrl, label, customDefaultModel } : null;
     }

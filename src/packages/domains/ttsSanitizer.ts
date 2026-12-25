@@ -85,8 +85,17 @@ export function truncateCleanly(text: string, maxLength: number): string {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-function stripInlineMarkupAndCues(line: string): string {
+function stripSceneAndSpeakerPrefixes(line: string): string {
   let s = line;
+  // Strip leading scene/beat/shot/act markers like "Scene 7:", "Beat 1:", "Shot 3 - "
+  s = s.replace(/^\s*(?:scene|beat|shot|act|sequence)\s*\d+[\s:–—-]*\s*/i, '');
+  // Strip speaker prefixes like "Barbie:", "Ken:", "Narrator:", "Host:", "Speaker 1:"
+  s = s.replace(/^\s*(?:barbie|ken|narrator|host|presenter|speaker\s*\d*|[a-z][a-zA-Z\s]{1,18})\s*:\s*/i, '');
+  return s.trim();
+}
+
+function stripInlineMarkupAndCues(line: string): string {
+  let s = stripSceneAndSpeakerPrefixes(line);
 
   // Replace SSML <break .../> tags with a brief pause space (punctuation usually precedes them).
   s = s.replace(/<break\b[^>]*\/?>/gi, ' ');
@@ -151,8 +160,6 @@ export function extractSpokenTtsScript(raw: string): string {
   const lines = normalized.split('\n');
   const spokenLines: string[] = [];
 
-  // Only isolate explicit spoken blocks when a prompt-template marker (e.g. "Spoken Script:")
-  // is present — NOT for ordinary dialogue lines prefixed with "VO:" or "Narrator:".
   let sawTemplateSpokenHeader = false;
   let inTemplateBlock = false;
   const templateBlockLines: string[] = [];
@@ -253,7 +260,6 @@ export function extractSpokenTtsScript(raw: string): string {
     spokenLines.push(cleaned);
   }
 
-  // If the input explicitly marked a Spoken Script template section, prefer ONLY that content
   const chosen = sawTemplateSpokenHeader && templateBlockLines.length > 0
     ? templateBlockLines
     : spokenLines;
@@ -263,6 +269,51 @@ export function extractSpokenTtsScript(raw: string): string {
     .replace(/\s{2,}/g, ' ')
     .replace(/\s+([,.;!?])/g, '$1')
     .trim();
+}
+
+/**
+ * Multi-character dialogue voice assignment helper for multi-speaker scenes (e.g. Barbie and Ken).
+ */
+export function assignVoiceForSpeaker(speakerName: string): 'Zephyr' | 'Kore' | 'Fenrir' | 'Puck' | 'Charon' {
+  const name = speakerName.trim().toLowerCase();
+  if (/barbie|woman|female|lead|heroine/i.test(name)) return 'Kore';
+  if (/ken|man|male|counterpart|friend/i.test(name)) return 'Fenrir';
+  if (/narrator|host|presenter|voiceover/i.test(name)) return 'Zephyr';
+  return 'Zephyr';
+}
+
+/**
+ * Parses multi-character dialogue lines into structured speaker turns.
+ */
+export function parseMultiCharacterDialogue(text: string): Array<{ speaker: string; text: string; voice: 'Zephyr' | 'Kore' | 'Fenrir' | 'Puck' | 'Charon' }> {
+  if (!text || typeof text !== 'string') return [];
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const turns: Array<{ speaker: string; text: string; voice: 'Zephyr' | 'Kore' | 'Fenrir' | 'Puck' | 'Charon' }> = [];
+
+  for (const line of lines) {
+    const match = line.match(/^([A-Z][a-zA-Z\s]{1,20})\s*:\s*(["'\u201C]?)([\s\S]*?)\2?$/);
+    if (match) {
+      const speaker = match[1].trim();
+      const spoken = stripInlineMarkupAndCues(match[3]);
+      if (spoken) {
+        turns.push({
+          speaker,
+          text: spoken,
+          voice: assignVoiceForSpeaker(speaker),
+        });
+      }
+    } else {
+      const cleaned = stripInlineMarkupAndCues(line);
+      if (cleaned) {
+        turns.push({
+          speaker: 'Narrator',
+          text: cleaned,
+          voice: 'Zephyr',
+        });
+      }
+    }
+  }
+  return turns;
 }
 
 /**
@@ -284,3 +335,4 @@ export function hasNonSpokenDirections(raw: string): boolean {
 export function sanitizeSpokenExcerptForPrompt(raw: string): string {
   return extractSpokenTtsScript(raw).replace(/"/g, "'").trim();
 }
+
